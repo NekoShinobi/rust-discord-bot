@@ -5,6 +5,7 @@ mod config;
 mod db;
 mod env;
 mod fixembed;
+mod json_logger;
 mod language;
 mod music;
 mod permissions;
@@ -12,19 +13,15 @@ mod random;
 mod streams;
 mod tickets;
 mod tmdb;
-mod brain;
-mod rag;
 mod utility;
 mod web;
 
 use std::sync::OnceLock;
 use std::time::Instant;
 
+use log::LevelFilter;
 use miette::Result;
 use poise::serenity_prelude as serenity;
-use simplelog::{
-    ColorChoice, CombinedLogger, ConfigBuilder, LevelFilter, TermLogger, TerminalMode, WriteLogger,
-};
 use songbird::SerenityInit;
 use tokio_graceful_shutdown::{SubsystemBuilder, SubsystemHandle, Toplevel};
 
@@ -32,9 +29,22 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 type Context<'a> = poise::Context<'a, Data, Error>;
 // User data, which is stored and accessible in all command invocations
 #[derive(Debug)]
-pub struct Data {}
+pub struct Data {
+    pub music: std::sync::Arc<music::play::MusicManager>,
+}
 
 static HTTP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+
+/// `reqwest::Client::new()` has no timeout at all, so a stalled Ollama
+/// generation pins that request path forever and the caller waits with it.
+/// Every outbound call in the bot shares this client, so the bound lives here.
+fn build_http_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(*env::OLLAMA_TIMEOUT_SECS))
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .build()
+        .expect("failed to build HTTP client")
+}
 static KV_DATABASE: OnceLock<redb::Database> = OnceLock::new();
 static REACTION_CONFIG: OnceLock<config::Config> = OnceLock::new();
 static START_TIME: OnceLock<Instant> = OnceLock::new();
@@ -43,7 +53,6 @@ static EMOJIS_LIST: OnceLock<Vec<serde_json::Value>> = OnceLock::new();
 static DISCORD_HTTP: OnceLock<std::sync::Arc<serenity::Http>> = OnceLock::new();
 
 const TABLE: redb::TableDefinition<&str, &str> = redb::TableDefinition::new("tags");
-const AI_CONTEXT: redb::TableDefinition<&str, &str> = redb::TableDefinition::new("context");
 const STREAMS: redb::TableDefinition<&str, &str> = redb::TableDefinition::new("streams");
 const LIVE_STREAMS_STATE: redb::TableDefinition<&str, &str> =
     redb::TableDefinition::new("live_streams_state");
@@ -54,10 +63,6 @@ const PAPERS: redb::TableDefinition<&str, &str> = redb::TableDefinition::new("pa
 const TICKETS: redb::TableDefinition<&str, &str> = redb::TableDefinition::new("tickets");
 const ACTIVE_TICKETS: redb::TableDefinition<&str, &str> =
     redb::TableDefinition::new("active_tickets");
-pub const RAG_CHANNELS: redb::TableDefinition<&str, &str> =
-    redb::TableDefinition::new("rag_channels");
-pub const BRAIN_INDEX: redb::TableDefinition<&str, &str> =
-    redb::TableDefinition::new("brain_index");
 
 fn replace_usernames_with_mentions(response: &str, guild: &serenity::Guild) -> String {
     use regex::Regex;
@@ -100,7 +105,7 @@ async fn event_handler(
     ctx: &serenity::Context,
     event: &serenity::FullEvent,
     _framework: poise::FrameworkContext<'_, Data, Error>,
-    _data: &Data,
+    data: &Data,
 ) -> Result<(), Error> {
     match event {
         serenity::FullEvent::Ready { data_about_bot, .. } => {
@@ -131,16 +136,22 @@ async fn event_handler(
             let _ = EMOJIS_LIST.set(emojis);
         }
         serenity::FullEvent::Message { new_message } => 'message_match: {
+            // Recorded before the self-check below so Rin's own replies are
+            // part of the conversation it reads back.
+            if let Some(recent) = ai::recent::RecentMessage::from_discord(new_message, &ctx.cache)
+                && let Err(e) =
+                    ai::recent::record(new_message.channel_id.get(), new_message.id.get(), &recent)
+            {
+                log::warn!(
+                    "Failed to record message {} in recent history: {}",
+                    new_message.id,
+                    e
+                );
+            }
+
             let lower_case_msg = new_message.content.to_lowercase();
             if new_message.author.id == ctx.cache.current_user().id {
                 break 'message_match;
-            }
-
-            if rag::is_channel_registered(new_message.channel_id.get()) {
-                let msg_clone = new_message.clone();
-                tokio::spawn(async move {
-                    let _ = rag::ingest::ingest_message(msg_clone).await;
-                });
             }
 
             if new_message.mentions.contains(&**ctx.cache.current_user()) {
@@ -155,15 +166,7 @@ async fn event_handler(
                     let start = Instant::now();
                     let typing = ctx.http.start_typing(new_message.channel_id);
 
-                    let config = REACTION_CONFIG.get().unwrap();
-                    let system_prompt = config
-                        .ai
-                        .as_ref()
-                        .map(|ai| ai.system_prompt.as_str())
-                        .unwrap_or("You are a helpful AI assistant.");
-
-                    let rin_response =
-                        ai::localai::get_gpt_response(new_message, ctx, system_prompt).await?;
+                    let rin_response = ai::localai::get_gpt_response(new_message, ctx).await?;
 
                     let text = if let Some(guild_id) = new_message.guild_id {
                         if let Some(guild) = ctx.cache.guild(guild_id) {
@@ -239,23 +242,7 @@ async fn event_handler(
                         }
                     }
 
-                    // Ingest the bot's response into RAG so it becomes part of channel history
-                    if let Some(reply_id) = bot_reply_id {
-                        let channel_id = new_message.channel_id.get();
-                        if rag::is_channel_registered(channel_id) {
-                            let text_clone = rin_response.text.clone();
-                            tokio::spawn(async move {
-                                let _ = rag::ingest::ingest_raw(
-                                    reply_id,
-                                    channel_id,
-                                    "Rin",
-                                    &text_clone,
-                                    chrono::Utc::now().timestamp(),
-                                )
-                                .await;
-                            });
-                        }
-                    }
+                    let _ = bot_reply_id;
 
                     typing.stop();
                     let duration = start.elapsed();
@@ -268,9 +255,61 @@ async fn event_handler(
 
             fixembed::process_fix_embed(ctx, new_message).await?;
         }
+        serenity::FullEvent::MessageUpdate { new, event, .. } => {
+            let content = match new {
+                Some(message) => {
+                    ai::recent::RecentMessage::from_discord(message, &ctx.cache).map(|m| m.content)
+                }
+                None => event.content.clone(),
+            };
+            if let Some(content) = content
+                && let Err(e) =
+                    ai::recent::update_content(event.channel_id.get(), event.id.get(), &content)
+            {
+                log::warn!("Failed to update edited message {}: {}", event.id, e);
+            }
+        }
+        serenity::FullEvent::MessageDelete {
+            channel_id,
+            deleted_message_id,
+            ..
+        } => {
+            if let Err(e) = ai::recent::remove(channel_id.get(), &[deleted_message_id.get()]) {
+                log::warn!(
+                    "Failed to forget deleted message {}: {}",
+                    deleted_message_id,
+                    e
+                );
+            }
+        }
+        serenity::FullEvent::MessageDeleteBulk {
+            channel_id,
+            multiple_deleted_messages_ids,
+            ..
+        } => {
+            let ids: Vec<u64> = multiple_deleted_messages_ids
+                .iter()
+                .map(|id| id.get())
+                .collect();
+            if let Err(e) = ai::recent::remove(channel_id.get(), &ids) {
+                log::warn!("Failed to forget {} deleted messages: {}", ids.len(), e);
+            }
+        }
         serenity::FullEvent::InteractionCreate { interaction } => {
             if let serenity::Interaction::Component(component_interaction) = interaction {
-                if component_interaction.data.custom_id == "aydy_check" {
+                if component_interaction.data.custom_id.starts_with("music:")
+                    || component_interaction
+                        .data
+                        .custom_id
+                        .starts_with("music_search:")
+                {
+                    if let Err(error) =
+                        music::play::handle_music_component(ctx, component_interaction, &data.music)
+                            .await
+                    {
+                        log::error!("Error handling music controls: {:?}", error);
+                    }
+                } else if component_interaction.data.custom_id == "aydy_check" {
                     log::info!(
                         "{:?} clicked the AYDY check button",
                         component_interaction.user
@@ -357,7 +396,6 @@ async fn discordbot(subsys: &mut tokio_graceful_shutdown::SubsystemHandle) -> Re
         {
             let tx = db.begin_write().unwrap();
             tx.open_table(TABLE).unwrap();
-            tx.open_table(AI_CONTEXT).unwrap();
             tx.open_table(STREAMS).unwrap();
             tx.open_table(PERMISSIONS).unwrap();
             tx.open_table(HISTORY).unwrap();
@@ -366,20 +404,18 @@ async fn discordbot(subsys: &mut tokio_graceful_shutdown::SubsystemHandle) -> Re
             tx.open_table(PAPERS).unwrap();
             tx.open_table(TICKETS).unwrap();
             tx.open_table(ACTIVE_TICKETS).unwrap();
-            tx.open_table(RAG_CHANNELS).unwrap();
-            tx.open_table(BRAIN_INDEX).unwrap();
+            tx.open_table(ai::recent::RECENT_MESSAGES).unwrap();
+            tx.open_table(ai::recent::CONTEXT_RESETS).unwrap();
+            tx.open_table(ai::memory::MEMORIES).unwrap();
+            tx.open_table(ai::persona::AI_SETTINGS).unwrap();
             tx.commit().unwrap();
         }
         db.compact().unwrap();
         db
     });
 
-    HTTP_CLIENT.get_or_init(reqwest::Client::new);
+    HTTP_CLIENT.get_or_init(build_http_client);
     REACTION_CONFIG.get_or_init(|| config::load_config().unwrap());
-
-    if let Err(e) = rag::init().await {
-        log::warn!("Qdrant initialization failed, RAG disabled: {:?}", e);
-    }
 
     let framework = poise::Framework::builder()
         .options(poise::FrameworkOptions {
@@ -420,10 +456,6 @@ async fn discordbot(subsys: &mut tokio_graceful_shutdown::SubsystemHandle) -> Re
                 tickets::force_close(),
                 tmdb::movie(),
                 tmdb::tv(),
-                rag::commands::rag_register(),
-                rag::commands::rag_unregister(),
-                rag::commands::rag_status(),
-                rag::commands::rag_search(),
             ],
             prefix_options: poise::PrefixFrameworkOptions {
                 prefix: Some("~".into()),
@@ -706,7 +738,9 @@ async fn discordbot(subsys: &mut tokio_graceful_shutdown::SubsystemHandle) -> Re
 
                 let _ = COMMANDS_LIST.set(commands_metadata);
 
-                Ok(Data {})
+                Ok(Data {
+                    music: std::sync::Arc::new(music::play::MusicManager::default()),
+                })
             })
         })
         .build();
@@ -744,12 +778,6 @@ async fn discordbot(subsys: &mut tokio_graceful_shutdown::SubsystemHandle) -> Re
         random::deadge::start_aydy_checker(http_clone2).await;
     });
 
-    // Start the RAG backfill background task
-    let http_clone3 = client.http.clone();
-    tokio::spawn(async move {
-        rag::backfill::backfill_loop(http_clone3).await;
-    });
-
     log::info!("Starting Discord Client...");
     let _ = client
         .start()
@@ -768,29 +796,14 @@ async fn main() -> Result<()> {
         .install_default()
         .expect("Failed to install rustls crypto provider");
 
-    let config = ConfigBuilder::new()
-        .add_filter_ignore_str("tracing")
-        .add_filter_ignore_str("serenity")
-        .build();
+    let log_file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open("bot.log")
+        .unwrap();
+    json_logger::init(LevelFilter::Debug, log_file)
+        .map_err(|error| miette::miette!("Failed to initialize JSON logger: {error}"))?;
 
-    CombinedLogger::init(vec![
-        TermLogger::new(
-            LevelFilter::Info,
-            config.clone(),
-            TerminalMode::Mixed,
-            ColorChoice::Auto,
-        ),
-        WriteLogger::new(
-            LevelFilter::Info,
-            config,
-            std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open("bot.log")
-                .unwrap(),
-        ),
-    ])
-    .unwrap();
     log::info!("Starting tokio startup...");
 
     // Setup and execute subsystem tree

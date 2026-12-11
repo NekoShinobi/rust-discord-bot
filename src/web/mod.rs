@@ -21,6 +21,14 @@ pub async fn start_web_server(subsys: &mut tokio_graceful_shutdown::SubsystemHan
             .service(services::general::commands)
             .service(services::general::emojis)
             .service(services::general::history)
+            // Rin's persona and memories
+            .service(services::ai::get_persona)
+            .service(services::ai::update_persona)
+            .service(services::ai::reset_persona)
+            .service(services::ai::get_memories)
+            .service(services::ai::create_memory)
+            .service(services::ai::update_memory)
+            .service(services::ai::delete_memory)
             // Tags endpoints
             .service(services::tags::get_tags)
             .service(services::tags::create_tag)
@@ -37,6 +45,9 @@ pub async fn start_web_server(subsys: &mut tokio_graceful_shutdown::SubsystemHan
             .service(services::tickets::delete_ticket)
             // Channel endpoints
             .service(services::channels::get_channels)
+            // Shoko / releases.moe dashboard endpoints
+            .service(services::releases::get_shoko_releases)
+            .service(services::releases::refresh_shoko_releases)
             // Static files
             .service(
                 Files::new("/", "./static")

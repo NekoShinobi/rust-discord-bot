@@ -1,4 +1,42 @@
+# Rust build output
 target/
+
+# Qdrant's on-disk vector store — 1.9 GB, and the container writes its own.
+qdrant_storage/
+
+# Frontend dependencies and generated output — 164 MB; the image builds its own.
+ui/node_modules/
+ui/.svelte-kit/
+ui/build/
+
+# Local state and secrets. compose.yml and config.toml both hold live API
+# tokens, so they must never enter an image layer.
 storage.db
 config.toml
 compose.yml
+compose.dev.yml
+.env
+.env.*
+!.env.example
+
+# Dev-only tooling, not referenced by the production Dockerfile
+Dockerfile.dev
+Dockerfile.ui-dev
+justfile
+bacon.toml
+renovate.json
+.pre-commit-config.yaml
+
+# Version-control and CI metadata
+.git
+.gitignore
+.github
+
+# Editor and OS metadata
+.DS_Store
+*.swp
+*.swo
+
+# Note: docker-entrypoint.sh is deliberately NOT ignored — Dockerfile.dev
+# copies it into the development image, and excluding it fails the build with
+# "docker-entrypoint.sh: not found".

@@ -164,17 +164,13 @@ async fn execute_sonarr_request(endpoint: &str) -> Result<String, reqwest::Error
     Ok(json_string)
 }
 
-async fn parse_shows() -> Result<Vec<sonarr_serde::Show>, serde_json::Error> {
-    let json_string = execute_sonarr_request("series").await.unwrap();
-
-    // Deserialize the JSON string into a Value
-    let results: Result<Vec<sonarr_serde::Show>, serde_json::Error> =
-        serde_json::from_str(json_string.as_str());
-    let shows = results.unwrap();
+async fn parse_shows() -> Result<Vec<sonarr_serde::Show>, Error> {
+    let json_string = execute_sonarr_request("series").await?;
+    let shows = serde_json::from_str(json_string.as_str())?;
     Ok(shows)
 }
 
-async fn parse_history(daily: bool) -> Result<Vec<sonarr_serde::History>, serde_json::Error> {
+async fn parse_history(daily: bool) -> Result<Vec<sonarr_serde::History>, Error> {
     let today = chrono::Utc::now();
     let yesterday = if daily {
         today - chrono::Duration::days(1)
@@ -185,12 +181,9 @@ async fn parse_history(daily: bool) -> Result<Vec<sonarr_serde::History>, serde_
         "history/since?date={}T00:00:00Z&eventType=grabbed",
         yesterday.format("%Y-%m-%d")
     );
-    let json_string = execute_sonarr_request(&request_uri).await.unwrap();
-    // Deserialize the JSON string into a Value
-    let results: Result<Vec<sonarr_serde::History>, serde_json::Error> =
-        serde_json::from_str(json_string.as_str());
-    let shows = results.unwrap();
-    Ok(shows)
+    let json_string = execute_sonarr_request(&request_uri).await?;
+    let history = serde_json::from_str(json_string.as_str())?;
+    Ok(history)
 }
 
 #[poise::command(

@@ -12,7 +12,7 @@ pub struct Show {
     pub overview: String,
     pub previous_airing: Option<DateTime<Utc>>,
     pub next_airing: Option<DateTime<Utc>>,
-    pub network: String,
+    pub network: Option<String>,
     pub air_time: String,
     pub images: Vec<Image>,
     pub original_language: Language,
@@ -181,4 +181,68 @@ pub struct HistoryData {
     pub indexer_flags: String,
     pub release_type: String,
     pub torrent_info_hash: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Show;
+
+    #[test]
+    fn show_without_network_deserializes() {
+        let json = r#"
+        {
+            "title": "Tomb Raider King",
+            "alternateTitles": [],
+            "sortTitle": "tomb raider king",
+            "status": "continuing",
+            "ended": false,
+            "overview": "",
+            "nextAiring": "2026-07-16T05:15:00Z",
+            "previousAiring": "2026-07-09T05:15:00Z",
+            "airTime": "01:15",
+            "images": [],
+            "originalLanguage": { "id": 21, "name": "Korean" },
+            "seasons": [],
+            "year": 2026,
+            "path": "/tv/Tomb Raider King (2026) [tvdbid-452039]",
+            "qualityProfileId": 9,
+            "seasonFolder": true,
+            "monitored": true,
+            "monitorNewItems": "all",
+            "useSceneNumbering": true,
+            "runtime": 23,
+            "tvdbId": 452039,
+            "tvRageId": 0,
+            "tvMazeId": 91049,
+            "firstAired": "2026-07-09T00:00:00Z",
+            "lastAired": "2026-09-24T00:00:00Z",
+            "seriesType": "anime",
+            "cleanTitle": "tombraiderking",
+            "imdbId": "tt32869308",
+            "titleSlug": "tomb-raider-king",
+            "rootFolderPath": "/tv",
+            "certification": "16",
+            "genres": ["Animation"],
+            "tags": [],
+            "added": "2026-06-27T08:04:39Z",
+            "ratings": { "votes": 122, "value": 7.8 },
+            "statistics": {
+                "seasonCount": 1,
+                "episodeFileCount": 1,
+                "episodeCount": 1,
+                "totalEpisodeCount": 12,
+                "sizeOnDisk": 1422566630,
+                "releaseGroups": ["VARYG"],
+                "percentOfEpisodes": 100
+            },
+            "languageProfileId": 1,
+            "id": 613
+        }
+        "#;
+
+        let show: Show = serde_json::from_str(json).expect("series should deserialize");
+
+        assert_eq!(show.title, "Tomb Raider King");
+        assert_eq!(show.network, None);
+    }
 }

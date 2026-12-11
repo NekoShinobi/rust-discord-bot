@@ -20,3 +20,15 @@ target/
 storage.db
 compose.yml
 config.toml
+# The bot's own log, which records Discord messages and user details
+bot.log
+
+# Qdrant vector DB data — contains real Discord message content
+qdrant_storage/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key

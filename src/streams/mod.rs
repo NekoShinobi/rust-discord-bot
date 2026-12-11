@@ -365,15 +365,20 @@ async fn check_and_notify_streams(http: &serenity::Http) -> Result<(), Error> {
                                     );
                                 } else {
                                     // Same stream session, edit the existing message
-                                    let message = discord_channel.message(http, state.message_id).await;
+                                    let message =
+                                        discord_channel.message(http, state.message_id).await;
                                     if let Ok(mut msg) = message {
                                         let edit = serenity::EditMessage::new().embed(embed);
                                         if let Err(e) = msg.edit(http, edit).await {
-                                            log::error!("Failed to edit stream notification: {}", e);
+                                            log::error!(
+                                                "Failed to edit stream notification: {}",
+                                                e
+                                            );
                                             // If edit fails, remove the entry and send a new one next time
                                             let tx = db.begin_write()?;
                                             {
-                                                let mut table = tx.open_table(LIVE_STREAMS_STATE)?;
+                                                let mut table =
+                                                    tx.open_table(LIVE_STREAMS_STATE)?;
                                                 table.remove(stream_key.as_str())?;
                                             }
                                             tx.commit()?;
@@ -390,14 +395,21 @@ async fn check_and_notify_streams(http: &serenity::Http) -> Result<(), Error> {
                                                 };
                                                 let tx = db.begin_write()?;
                                                 {
-                                                    let mut table = tx.open_table(LIVE_STREAMS_STATE)?;
+                                                    let mut table =
+                                                        tx.open_table(LIVE_STREAMS_STATE)?;
                                                     let value = serde_json::to_string(&new_state)?;
-                                                    table.insert(stream_key.as_str(), value.as_str())?;
+                                                    table.insert(
+                                                        stream_key.as_str(),
+                                                        value.as_str(),
+                                                    )?;
                                                 }
                                                 tx.commit()?;
                                             }
                                             Err(e) => {
-                                                log::error!("Failed to send stream notification: {}", e);
+                                                log::error!(
+                                                    "Failed to send stream notification: {}",
+                                                    e
+                                                );
                                                 // Save failed state to prevent retry spam
                                                 let failed_state = LiveStreamState {
                                                     message_id: 1, // Marker for failed send
@@ -405,9 +417,14 @@ async fn check_and_notify_streams(http: &serenity::Http) -> Result<(), Error> {
                                                 };
                                                 let tx = db.begin_write()?;
                                                 {
-                                                    let mut table = tx.open_table(LIVE_STREAMS_STATE)?;
-                                                    let value = serde_json::to_string(&failed_state)?;
-                                                    table.insert(stream_key.as_str(), value.as_str())?;
+                                                    let mut table =
+                                                        tx.open_table(LIVE_STREAMS_STATE)?;
+                                                    let value =
+                                                        serde_json::to_string(&failed_state)?;
+                                                    table.insert(
+                                                        stream_key.as_str(),
+                                                        value.as_str(),
+                                                    )?;
                                                 }
                                                 tx.commit()?;
                                             }

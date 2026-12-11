@@ -18,7 +18,7 @@ pub async fn check_reddit_embed(
 
         if let Ok(parsed_url) = Url::parse(url) {
             let path = parsed_url.path();
-            let fixed_url = format!("https://rxddit.com{}", path);
+            let fixed_url = format!("https://fxddit.com{}", path);
 
             message
                 .reply(

@@ -74,9 +74,7 @@
 
 	function getNonResponders(state: AydyState, hours: number): Array<[string, UserStatus]> {
 		const cutoff = Math.floor(Date.now() / 1000) - hours * 3600;
-		return Object.entries(state.enrolled_users).filter(
-			([_, user]) => user.last_response < cutoff
-		);
+		return Object.entries(state.enrolled_users).filter(([, user]) => user.last_response < cutoff);
 	}
 
 	function getUserCount(state: AydyState): number {
@@ -98,161 +96,213 @@
 	});
 </script>
 
-<div class="max-w-7xl mx-auto">
-	<div class="mb-8">
-		<h1 class="text-4xl font-bold text-white mb-2">AYDY (Are You Dead Yet?)</h1>
-		<p class="text-gray-400 text-lg">Active AYDY checks across all channels</p>
-	</div>
+<div class="aydy-page page-shell">
+	<header class="page-heading">
+		<div>
+			<p class="page-kicker">Response monitor / {aydyStates.length} channels</p>
+			<h1 class="page-title max-w-[12ch]">Are you dead yet?</h1>
+			<p class="page-intro">
+				Track active check-ins, response streaks, and members who have passed the 48-hour threshold.
+			</p>
+		</div>
+		<div class="border-l-2 border-[#c64f2c] pl-5">
+			<div class="flex items-center gap-3 text-sm font-medium">
+				<span class="status-dot"></span>Checks active
+			</div>
+			<p class="meta-line mt-2">Refresh interval / 60 seconds</p>
+		</div>
+	</header>
 
 	{#if error}
-		<div class="bg-red-500/10 border border-red-500/50 text-red-400 rounded-lg p-4 mb-6">
-			<strong>Error:</strong>
-			{error}
-		</div>
+		<div class="error-banner"><strong>AYDY data unavailable.</strong><span>{error}</span></div>
 	{/if}
 
 	{#if isLoading}
-		<div class="flex items-center justify-center py-12">
-			<div class="animate-spin rounded-full h-12 w-12 border-b-2 border-white"></div>
+		<div class="space-y-px border-y border-[#d8d2c5] bg-[#d8d2c5]">
+			{#each [0, 1, 2] as index (index)}<div class="bg-[#f7f4ed] p-7">
+					<div class="skeleton h-5 w-52"></div>
+					<div class="skeleton mt-5 h-3 w-2/3"></div>
+				</div>{/each}
 		</div>
 	{:else if aydyStates.length === 0}
-		<div class="bg-gray-800/50 backdrop-blur-sm rounded-lg p-8 text-center border border-gray-700/50">
-			<p class="text-gray-400 text-lg">No active AYDY checks found</p>
-			<p class="text-gray-500 text-sm mt-2">Use <code class="bg-gray-700/50 px-2 py-1 rounded">/aydy start</code> in a Discord channel to begin</p>
+		<div class="empty-state">
+			<h2>No active checks</h2>
+			<p>Run <code>/aydy start</code> in a Discord channel to begin tracking responses.</p>
 		</div>
 	{:else}
-		<div class="space-y-4">
+		<div class="stagger-in space-y-3">
 			{#each aydyStates as state (state.channel_key)}
 				{@const nonResponders48h = getNonResponders(state, 48)}
 				{@const userCount = getUserCount(state)}
-				<div class="bg-gray-800/50 backdrop-blur-sm rounded-lg border border-gray-700/50 overflow-hidden">
-					<div class="p-4 flex items-center justify-between cursor-pointer hover:bg-gray-700/30 transition-colors" onclick={() => toggleExpand(state.channel_key)}>
+				<article class="channel-panel surface overflow-hidden rounded-[0.7rem]">
+					<button
+						class="grid w-full grid-cols-[1fr_auto] items-center gap-5 p-5 text-left transition-colors hover:bg-white/50 sm:p-6"
+						onclick={() => toggleExpand(state.channel_key)}
+						aria-expanded={expandedChannel === state.channel_key}
+					>
 						<div class="flex-1">
 							<div class="flex items-center gap-4">
 								<div>
-									<h3 class="text-lg font-semibold text-white">
-										Channel: <code class="text-blue-400">{state.channel_id}</code>
-									</h3>
+									<h2 class="text-lg font-semibold tracking-[-0.025em]">
+										Channel <code class="text-[#99391f]">{state.channel_id}</code>
+									</h2>
 									{#if state.guild_id}
-										<p class="text-sm text-gray-400">Guild: <code class="text-purple-400">{state.guild_id}</code></p>
+										<p class="meta-line mt-1">Guild / {state.guild_id}</p>
 									{/if}
 								</div>
 							</div>
-							<div class="mt-2 flex gap-6 text-sm">
-								<div class="text-gray-400">
-									<span class="text-white font-medium">{userCount}</span> enrolled user{userCount !== 1 ? 's' : ''}
+							<div class="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm text-[#77736a]">
+								<div>
+									<span class="font-mono font-medium text-[#24231f]">{userCount}</span> enrolled
+									user{userCount !== 1 ? 's' : ''}
 								</div>
-								<div class="text-gray-400">
-									<span class="text-{nonResponders48h.length > 0 ? 'red' : 'green'}-400 font-medium">{nonResponders48h.length}</span> non-responder{nonResponders48h.length !== 1 ? 's' : ''} (48h)
+								<div>
+									<span
+										class="font-mono font-medium {nonResponders48h.length > 0
+											? 'text-[#b33a2f]'
+											: 'text-[#38664f]'}">{nonResponders48h.length}</span
+									> outside 48h
 								</div>
-								<div class="text-gray-400">
-									Last sent: <span class="text-gray-300">{getRelativeTime(state.last_sent)}</span>
+								<div>
+									Last sent <span class="text-[#565249]">{getRelativeTime(state.last_sent)}</span>
 								</div>
 							</div>
 						</div>
-						<div class="text-gray-400">
+						<div class="text-[#77736a]">
 							<svg
-								class="w-6 h-6 transition-transform {expandedChannel === state.channel_key ? 'rotate-180' : ''}"
+								class="h-6 w-6 transition-transform {expandedChannel === state.channel_key
+									? 'rotate-180'
+									: ''}"
 								fill="none"
 								stroke="currentColor"
 								viewBox="0 0 24 24"
 							>
-								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+								<path
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									stroke-width="2"
+									d="M19 9l-7 7-7-7"
+								></path>
 							</svg>
 						</div>
-					</div>
+					</button>
 
 					{#if expandedChannel === state.channel_key}
-						<div class="border-t border-gray-700/50 p-4 bg-gray-900/30">
+						<div class="border-t border-[#d8d2c5] bg-[#ebe7de]/45 p-5 sm:p-6">
 							<div class="mb-6">
-								<h4 class="text-sm font-semibold text-gray-300 mb-3">Details</h4>
-								<div class="grid grid-cols-2 gap-4 text-sm">
+								<h3 class="page-kicker mb-4">Channel details</h3>
+								<div class="grid gap-4 text-sm sm:grid-cols-2">
 									<div>
-										<span class="text-gray-400">Channel ID:</span>
-										<code class="ml-2 text-blue-400">{state.channel_id}</code>
+										<span class="text-[#77736a]">Channel ID</span><code class="ml-2 text-[#99391f]"
+											>{state.channel_id}</code
+										>
 									</div>
 									{#if state.guild_id}
 										<div>
-											<span class="text-gray-400">Guild ID:</span>
-											<code class="ml-2 text-purple-400">{state.guild_id}</code>
+											<span class="text-[#77736a]">Guild ID</span><code class="ml-2"
+												>{state.guild_id}</code
+											>
 										</div>
 									{/if}
 									{#if state.message_id}
 										<div>
-											<span class="text-gray-400">Message ID:</span>
-											<code class="ml-2 text-gray-300">{state.message_id}</code>
+											<span class="text-[#77736a]">Message ID</span><code class="ml-2"
+												>{state.message_id}</code
+											>
 										</div>
 									{/if}
 									<div>
-										<span class="text-gray-400">Last Sent:</span>
-										<span class="ml-2 text-gray-300">{formatTimestamp(state.last_sent)}</span>
+										<span class="text-[#77736a]">Last sent</span><span class="ml-2"
+											>{formatTimestamp(state.last_sent)}</span
+										>
 									</div>
 								</div>
 							</div>
 
 							{#if userCount > 0}
 								<div class="mb-4">
-									<h4 class="text-sm font-semibold text-gray-300 mb-3">
+									<h3 class="page-kicker mb-3">
 										Enrolled Users ({userCount})
-									</h4>
+									</h3>
 									<div class="overflow-x-auto">
-										<table class="w-full text-sm">
-											<thead class="bg-gray-800/50 border-b border-gray-700">
+										<table class="w-full min-w-[50rem] text-sm">
+											<thead class="border-b border-[#cfc8bb] bg-[#ebe7de]">
 												<tr>
-													<th class="px-4 py-2 text-left text-gray-300 font-medium">Username</th>
-													<th class="px-4 py-2 text-left text-gray-300 font-medium">Alive Streak</th>
-													<th class="px-4 py-2 text-left text-gray-300 font-medium">Deaths</th>
-													<th class="px-4 py-2 text-left text-gray-300 font-medium">Last Response</th>
-													<th class="px-4 py-2 text-left text-gray-300 font-medium">Status</th>
+													<th class="px-4 py-2 text-left font-medium text-gray-300">Username</th>
+													<th class="px-4 py-2 text-left font-medium text-gray-300">Alive Streak</th
+													>
+													<th class="px-4 py-2 text-left font-medium text-gray-300">Deaths</th>
+													<th class="px-4 py-2 text-left font-medium text-gray-300"
+														>Last Response</th
+													>
+													<th class="px-4 py-2 text-left font-medium text-gray-300">Status</th>
 												</tr>
 											</thead>
-											<tbody class="divide-y divide-gray-700/50">
-												{#each getSortedUsers(state) as [userId, user], index}
-													{@const hoursSinceResponse = Math.floor((Date.now() / 1000 - user.last_response) / 3600)}
-													{@const isDead = user.is_dead ?? (hoursSinceResponse >= 48)}
-													<tr class="hover:bg-gray-700/20 transition-colors {isDead ? 'bg-red-900/10' : ''}">
+											<tbody class="divide-y divide-[#d8d2c5]">
+												{#each getSortedUsers(state) as [userId, user], index (userId)}
+													{@const hoursSinceResponse = Math.floor(
+														(Date.now() / 1000 - user.last_response) / 3600
+													)}
+													{@const isDead = user.is_dead ?? hoursSinceResponse >= 48}
+													<tr
+														class="transition-colors hover:bg-white/60 {isDead
+															? 'bg-[#f3dfd8]/45'
+															: ''}"
+													>
 														<td class="px-4 py-3">
 															<div class="flex items-center gap-2">
-																{#if index < 3 && !isDead}
-																	<span class="text-xl">{index === 0 ? '🥇' : index === 1 ? '🥈' : '🥉'}</span>
-																{/if}
+																{#if index < 3 && !isDead}<span class="rank"
+																		>{String(index + 1).padStart(2, '0')}</span
+																	>{/if}
 																<div>
-																	<div class="text-white font-medium">{user.user_name}</div>
-																	<code class="text-blue-400 text-xs">{userId}</code>
+																	<div class="font-medium">{user.user_name}</div>
+																	<code class="text-xs text-[#99391f]">{userId}</code>
 																</div>
 															</div>
 														</td>
 														<td class="px-4 py-3">
-															<div class="text-white font-semibold">
+															<div class="font-mono font-semibold">
 																{user.alive_days?.toFixed(1) ?? '0.0'} days
 															</div>
-															<span class="text-gray-500 text-xs">Since {formatTimestamp(user.last_alive_start)}</span>
+															<span class="text-xs text-[#8a857b]"
+																>Since {formatTimestamp(user.last_alive_start)}</span
+															>
 														</td>
 														<td class="px-4 py-3">
 															{#if user.death_count > 0}
-																<span class="inline-flex items-center px-2 py-1 rounded-full text-sm font-medium bg-red-500/20 text-red-400 border border-red-500/30">
-																	💀 {user.death_count}
+																<span
+																	class="inline-flex items-center rounded-full border border-red-500/30 bg-red-500/20 px-2 py-1 text-sm font-medium text-red-400"
+																>
+																	{user.death_count} deaths
 																</span>
 															{:else}
 																<span class="text-gray-500">—</span>
 															{/if}
 														</td>
-														<td class="px-4 py-3 text-gray-300">
+														<td class="px-4 py-3 text-[#565249]">
 															{formatTimestamp(user.last_response)}
-															<span class="text-gray-500 text-xs block">{getRelativeTime(user.last_response)}</span>
+															<span class="block text-xs text-gray-500"
+																>{getRelativeTime(user.last_response)}</span
+															>
 														</td>
 														<td class="px-4 py-3">
 															{#if isDead}
-																<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-500/20 text-red-400 border border-red-500/30">
-																	⚠️ Dead (48h+)
+																<span
+																	class="inline-flex items-center rounded-full border border-red-500/30 bg-red-500/20 px-2 py-1 text-xs font-medium text-red-400"
+																>
+																	Outside 48h
 																</span>
 															{:else if hoursSinceResponse >= 24}
-																<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-yellow-500/20 text-yellow-400 border border-yellow-500/30">
-																	⏰ {hoursSinceResponse}h ago
+																<span
+																	class="inline-flex items-center rounded-full border border-yellow-500/30 bg-yellow-500/20 px-2 py-1 text-xs font-medium text-yellow-400"
+																>
+																	{hoursSinceResponse}h ago
 																</span>
 															{:else}
-																<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-500/20 text-green-400 border border-green-500/30">
-																	✓ Alive
+																<span
+																	class="inline-flex items-center rounded-full border border-green-500/30 bg-green-500/20 px-2 py-1 text-xs font-medium text-green-400"
+																>
+																	Active
 																</span>
 															{/if}
 														</td>
@@ -263,21 +313,44 @@
 									</div>
 								</div>
 							{:else}
-								<div class="text-center py-6 text-gray-500">
-									No enrolled users yet
-								</div>
+								<div class="py-6 text-center text-gray-500">No enrolled users yet</div>
 							{/if}
 						</div>
 					{/if}
-				</div>
+				</article>
 			{/each}
 		</div>
 	{/if}
 </div>
 
 <style>
+	.channel-panel {
+		animation: reveal 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+	}
+	.rank {
+		display: inline-grid;
+		width: 1.8rem;
+		height: 1.8rem;
+		place-items: center;
+		border: 1px solid var(--line);
+		font: 600 0.58rem var(--font-family-mono);
+		color: var(--accent);
+	}
+	th {
+		padding: 0.65rem 1rem;
+		text-align: left;
+		font: 600 0.6rem var(--font-family-mono);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--muted);
+	}
 	code {
 		font-family: var(--font-family-mono);
 		font-size: 0.9em;
+	}
+	@media (max-width: 640px) {
+		.aydy-page :global(.p-4) {
+			padding-inline: 0.75rem;
+		}
 	}
 </style>

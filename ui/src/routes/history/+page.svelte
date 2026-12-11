@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 
 	interface HistoryEntry {
 		timestamp: string;
@@ -23,16 +23,14 @@
 	let error = $state('');
 	let autoRefresh = $state(true);
 	let intervalId: ReturnType<typeof setInterval> | undefined;
-	let expandedEntries = $state<Set<string>>(new Set());
+	let expandedEntries = new SvelteSet<string>();
 
 	function toggleExpand(key: string) {
-		const newSet = new Set(expandedEntries);
-		if (newSet.has(key)) {
-			newSet.delete(key);
+		if (expandedEntries.has(key)) {
+			expandedEntries.delete(key);
 		} else {
-			newSet.add(key);
+			expandedEntries.add(key);
 		}
-		expandedEntries = newSet;
 	}
 
 	async function fetchHistory(showLoading = false) {
@@ -87,115 +85,132 @@
 	});
 </script>
 
-<div class="max-w-6xl mx-auto">
-	<div class="flex items-center justify-between mb-6">
-		<h1 class="text-3xl font-bold text-white">Command History</h1>
-		<button
-			onclick={toggleAutoRefresh}
-			class="px-4 py-2 {autoRefresh
-				? 'bg-green-600 hover:bg-green-700'
-				: 'bg-gray-600 hover:bg-gray-700'} text-white rounded-lg transition-colors font-medium text-sm"
-		>
-			{autoRefresh ? '✓ Auto-refresh' : '⏸ Paused'}
+<div class="page-shell">
+	<header class="page-heading">
+		<div>
+			<p class="page-kicker">Execution ledger / {history.length} recent</p>
+			<h1 class="page-title">History</h1>
+			<p class="page-intro">
+				Review who ran what, where it happened, and whether the command completed successfully.
+			</p>
+		</div>
+		<button onclick={toggleAutoRefresh} class="button-secondary">
+			<span class={autoRefresh ? 'status-dot' : 'size-2 rounded-full bg-[#9b968c]'}
+			></span>{autoRefresh ? 'Auto-refresh on' : 'Auto-refresh off'}
 		</button>
-	</div>
+	</header>
 
 	{#if error}
-		<div class="bg-red-500/10 border border-red-500/50 text-red-400 rounded-lg p-4 mb-4">
-			<strong>Error:</strong>
-			{error}
-		</div>
+		<div class="error-banner"><strong>History unavailable.</strong><span>{error}</span></div>
 	{/if}
 
 	{#if isLoading}
-		<div class="text-center text-gray-400 py-12">Loading history...</div>
+		<div class="surface space-y-5 rounded-[0.8rem] p-6">
+			{#each [0, 1, 2, 3, 4, 5] as index (index)}<div class="grid grid-cols-4 gap-6">
+					<div class="skeleton h-3"></div>
+					<div class="skeleton h-3"></div>
+					<div class="skeleton h-3"></div>
+					<div class="skeleton h-3"></div>
+				</div>{/each}
+		</div>
 	{:else if history.length === 0}
-		<div class="bg-white/5 backdrop-blur-sm rounded-lg shadow-lg border border-white/10 p-12 text-center">
-			<p class="text-gray-400 text-lg">No command history found</p>
-			<p class="text-gray-500 text-sm mt-2">Commands will appear here as they are executed</p>
+		<div class="empty-state">
+			<h2>No command history yet</h2>
+			<p>Completed command runs will appear here automatically.</p>
 		</div>
 	{:else}
-		<div class="bg-white/5 backdrop-blur-sm rounded-lg shadow-lg border border-white/10 overflow-hidden">
+		<div class="surface overflow-hidden rounded-[0.8rem]">
 			<div class="overflow-x-auto">
-				<table class="w-full">
-					<thead class="bg-black/40 border-b border-white/10">
+				<table class="w-full min-w-[56rem]">
+					<thead class="border-b border-[#d8d2c5] bg-[#ebe7de]">
 						<tr>
 							<th
-								class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider"
+								class="px-6 py-3 text-left font-mono text-[0.62rem] font-semibold tracking-[0.12em] text-[#77736a] uppercase"
 							>
 								Timestamp
 							</th>
 							<th
-								class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider"
+								class="px-6 py-3 text-left font-mono text-[0.62rem] font-semibold tracking-[0.12em] text-[#77736a] uppercase"
 							>
 								User
 							</th>
 							<th
-								class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider"
+								class="px-6 py-3 text-left font-mono text-[0.62rem] font-semibold tracking-[0.12em] text-[#77736a] uppercase"
 							>
 								Command
 							</th>
 							<th
-								class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider"
+								class="px-6 py-3 text-left font-mono text-[0.62rem] font-semibold tracking-[0.12em] text-[#77736a] uppercase"
 							>
 								Guild
 							</th>
 							<th
-								class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider"
+								class="px-6 py-3 text-left font-mono text-[0.62rem] font-semibold tracking-[0.12em] text-[#77736a] uppercase"
 							>
 								Status
 							</th>
 						</tr>
 					</thead>
-					<tbody class="divide-y divide-white/10">
+					<tbody class="divide-y divide-[#ded8cc]">
 						{#each history as entry (entry.timestamp + entry.user_id)}
 							{@const entryKey = entry.timestamp + entry.user_id}
 							{@const isExpanded = expandedEntries.has(entryKey)}
-							<tr class="hover:bg-white/5 transition-colors">
-								<td class="px-6 py-4 whitespace-nowrap text-sm text-gray-300">
+							<tr class="transition-colors hover:bg-white/60">
+								<td class="px-6 py-4 font-mono text-xs whitespace-nowrap text-[#656158]">
 									{formatTimestamp(entry.timestamp)}
 								</td>
-								<td class="px-6 py-4 whitespace-nowrap text-sm">
-									<div class="text-white">{entry.user}</div>
-									<div class="text-gray-500 text-xs">{entry.user_id}</div>
+								<td class="px-6 py-4 text-sm whitespace-nowrap">
+									<div class="font-medium text-[#24231f]">{entry.user}</div>
+									<div class="font-mono text-[0.65rem] text-[#8a857b]">{entry.user_id}</div>
 								</td>
 								<td class="px-6 py-4 text-sm">
 									<button
 										onclick={() => toggleExpand(entryKey)}
-										class="text-left w-full font-mono text-blue-300 hover:text-blue-200 transition-colors"
+										class="w-full text-left font-mono text-[#99391f] transition-colors hover:text-[#c64f2c]"
 									>
 										<div class="flex items-center gap-2">
 											{#if entry.full_invocation && entry.full_invocation !== `/${entry.command}`}
 												<svg
-													class="w-3 h-3 transform transition-transform flex-shrink-0 {isExpanded ? 'rotate-90' : ''}"
+													class="h-3 w-3 flex-shrink-0 transform transition-transform {isExpanded
+														? 'rotate-90'
+														: ''}"
 													viewBox="0 0 10 10"
 													fill="currentColor"
 												>
 													<path d="M2,1 L8,5 L2,9 Z" />
 												</svg>
 											{/if}
-											<span class={entry.full_invocation && entry.full_invocation !== `/${entry.command}` ? '' : 'ml-5'}>
+											<span
+												class={entry.full_invocation &&
+												entry.full_invocation !== `/${entry.command}`
+													? ''
+													: 'ml-5'}
+											>
 												/{entry.command}
 											</span>
 										</div>
 										{#if isExpanded && entry.full_invocation}
-											<div class="mt-2 ml-5 text-gray-400 text-xs bg-black/40 rounded px-2 py-1 border border-white/10">
+											<div
+												class="mt-2 ml-5 rounded-[0.25rem] border border-[#d8d2c5] bg-[#ebe7de] px-2 py-1 text-xs text-[#656158]"
+											>
 												{entry.full_invocation}
 											</div>
 										{/if}
 									</button>
 								</td>
-								<td class="px-6 py-4 whitespace-nowrap text-sm">
-									<div class="text-white">{entry.guild}</div>
-									<div class="text-gray-500 text-xs">{entry.channel}</div>
+								<td class="px-6 py-4 text-sm whitespace-nowrap">
+									<div class="text-[#24231f]">{entry.guild}</div>
+									<div class="text-xs text-[#8a857b]">{entry.channel}</div>
 								</td>
 								<td class="px-6 py-4 whitespace-nowrap">
 									<span
-										class="px-2 py-1 text-xs font-medium rounded {entry.success
-											? 'bg-green-500/20 text-green-300'
-											: 'bg-red-500/20 text-red-300'}"
+										class="inline-flex items-center gap-2 font-mono text-[0.65rem] font-medium {entry.success
+											? 'text-[#38664f]'
+											: 'text-[#b33a2f]'}"
 									>
-										{entry.success ? 'Success' : 'Failed'}
+										<span class="size-1.5 rounded-full bg-current"></span>{entry.success
+											? 'Success'
+											: 'Failed'}
 									</span>
 								</td>
 							</tr>
@@ -204,10 +219,9 @@
 				</table>
 			</div>
 		</div>
-		
-		<div class="mt-4 text-center text-gray-400 text-sm">
+
+		<div class="meta-line mt-4 text-right">
 			Showing {history.length} most recent command{history.length !== 1 ? 's' : ''}
 		</div>
 	{/if}
 </div>
-

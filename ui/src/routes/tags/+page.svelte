@@ -24,6 +24,7 @@
 	let modalKey = $state('');
 	let modalValue = $state('');
 	let originalKey = $state('');
+	let modalError = $state('');
 
 	// Delete confirmation modal state
 	let showDeleteModal = $state(false);
@@ -54,8 +55,7 @@
 		} else {
 			const search = searchText.toLowerCase();
 			filteredTags = tags.filter(
-				(tag) =>
-					tag.key.toLowerCase().includes(search) || tag.value.toLowerCase().includes(search)
+				(tag) => tag.key.toLowerCase().includes(search) || tag.value.toLowerCase().includes(search)
 			);
 		}
 	}
@@ -69,6 +69,7 @@
 		modalKey = '';
 		modalValue = '';
 		originalKey = '';
+		modalError = '';
 		showModal = true;
 	}
 
@@ -77,6 +78,7 @@
 		modalKey = tag.key;
 		modalValue = tag.value;
 		originalKey = tag.key;
+		modalError = '';
 		showModal = true;
 	}
 
@@ -85,13 +87,15 @@
 		modalKey = '';
 		modalValue = '';
 		originalKey = '';
+		modalError = '';
 	}
 
 	async function saveTag() {
 		if (!modalKey.trim() || !modalValue.trim()) {
-			alert('Both key and value are required');
+			modalError = 'Both key and value are required.';
 			return;
 		}
+		modalError = '';
 
 		try {
 			let response;
@@ -117,7 +121,7 @@
 			closeModal();
 			await fetchTags();
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Failed to save tag';
+			modalError = e instanceof Error ? e.message : 'Failed to save tag';
 		}
 	}
 
@@ -159,92 +163,102 @@
 	});
 </script>
 
-<div class="max-w-6xl mx-auto">
-	<div class="flex items-center justify-between mb-6">
-		<h1 class="text-3xl font-bold text-white">Tags</h1>
-		<button
-			onclick={openCreateModal}
-			class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium text-sm"
-		>
-			+ New Tag
+<div class="page-shell">
+	<header class="page-heading">
+		<div>
+			<p class="page-kicker">Response library / {tags.length} saved</p>
+			<h1 class="page-title">Tags</h1>
+			<p class="page-intro">
+				Maintain the reusable text snippets RinBot can retrieve inside Discord.
+			</p>
+		</div>
+		<button onclick={openCreateModal} class="button-primary">
+			<svg class="size-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"
+				><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.5" /></svg
+			>New tag
 		</button>
-	</div>
+	</header>
 
-	<div class="bg-white/5 backdrop-blur-sm rounded-lg shadow-lg border border-white/10 p-6 mb-6">
-		<input
-			type="text"
-			bind:value={searchText}
-			placeholder="Search tags..."
-			class="w-full px-4 py-2 bg-black/40 border border-white/20 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-white placeholder-gray-500"
-		/>
-		<div class="mt-4 text-sm text-gray-400">
-			Showing {filteredTags.length} of {tags.length} tags
+	<div class="toolbar mb-4 !grid-cols-1">
+		<div class="relative">
+			<svg
+				class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#8a857b]"
+				viewBox="0 0 24 24"
+				fill="none"
+				aria-hidden="true"
+				><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.5" /><path
+					d="m16 16 4 4"
+					stroke="currentColor"
+					stroke-width="1.5"
+				/></svg
+			>
+			<input
+				type="text"
+				bind:value={searchText}
+				placeholder="Search keys and values"
+				class="!pl-10"
+			/>
 		</div>
 	</div>
+	<p class="meta-line mb-8">Showing {filteredTags.length} of {tags.length} tags</p>
 
 	{#if error}
-		<div class="bg-red-500/10 border border-red-500/50 text-red-400 rounded-lg p-4 mb-4">
-			<strong>Error:</strong>
-			{error}
-		</div>
+		<div class="error-banner"><strong>Tag library unavailable.</strong><span>{error}</span></div>
 	{/if}
 
 	{#if isLoading}
-		<div class="text-center text-gray-400 py-12">Loading tags...</div>
+		<div class="space-y-px border-y border-[#d8d2c5] bg-[#d8d2c5]">
+			{#each [0, 1, 2, 3, 4, 5] as index (index)}<div class="bg-[#f7f4ed] p-6">
+					<div class="skeleton h-4 w-40"></div>
+				</div>{/each}
+		</div>
 	{:else if filteredTags.length === 0}
-		<div class="text-center text-gray-500 py-12">No tags found</div>
+		<div class="empty-state">
+			<h2>No matching tags</h2>
+			<p>Try a different search, or create a new reusable response.</p>
+		</div>
 	{:else}
-		<div class="space-y-3">
-			{#each filteredTags as tag (tag.key)}
-				<div
-					class="bg-white/5 backdrop-blur-sm border border-white/10 rounded-lg overflow-hidden hover:border-white/20 transition-all"
-				>
+		<div class="stagger-in divide-y divide-[#d8d2c5] border-y border-[#d8d2c5]">
+			{#each filteredTags as tag, index (tag.key)}
+				<article style="--index: {index}" class="transition-colors hover:bg-[#f7f4ed]/70">
 					<button
 						onclick={() => toggleExpand(tag.key)}
-						class="w-full px-5 py-4 text-left flex items-center justify-between hover:bg-white/5 transition-colors"
+						class="grid w-full grid-cols-[2.5rem_1fr_auto] items-center gap-4 px-2 py-5 text-left sm:px-4"
+						aria-expanded={expandedKey === tag.key}
 					>
-						<div class="flex items-center gap-3 flex-1">
-							<svg
-								class="w-3 h-3 transform transition-transform {expandedKey === tag.key
-									? 'rotate-90'
-									: ''}"
-								viewBox="0 0 10 10"
-								fill="white"
-							>
-								<path d="M2,1 L8,5 L2,9 Z" />
-							</svg>
-							<span class="font-semibold text-white">{tag.key}</span>
-							{#if expandedKey !== tag.key}
-								<span class="text-gray-500 text-sm truncate">
-									{tag.value.slice(0, 100)}{tag.value.length > 100 ? '...' : ''}
-								</span>
-							{/if}
+						<span class="font-mono text-[0.62rem] text-[#9b968c]"
+							>{String(index + 1).padStart(2, '0')}</span
+						>
+						<div class="min-w-0">
+							<span class="block font-semibold tracking-[-0.02em]">{tag.key}</span>
+							{#if expandedKey !== tag.key}<span class="mt-1 block truncate text-sm text-[#77736a]"
+									>{tag.value.slice(0, 120)}{tag.value.length > 120 ? '…' : ''}</span
+								>{/if}
 						</div>
+						<svg
+							class="size-4 transform text-[#77736a] transition-transform {expandedKey === tag.key
+								? 'rotate-90'
+								: ''}"
+							viewBox="0 0 16 16"
+							fill="none"
+						>
+							<path d="m6 3.5 4.5 4.5L6 12.5" stroke="currentColor" stroke-width="1.5" />
+						</svg>
 					</button>
 
 					{#if expandedKey === tag.key}
-						<div class="px-5 pb-4 border-t border-white/10">
-							<div class="pt-4 mb-4">
-								<pre
-									class="bg-black/40 border border-white/10 rounded-lg p-4 text-gray-300 text-sm whitespace-pre-wrap break-words">{tag.value}</pre>
-							</div>
+						<div class="border-t border-[#ded8cc] bg-[#f7f4ed] px-4 pb-5 sm:pr-5 sm:pl-[4.75rem]">
+							<pre
+								class="my-5 border-l-2 border-[#c64f2c] pl-4 font-mono text-sm leading-6 break-words whitespace-pre-wrap text-[#565249]">{tag.value}</pre>
 							<div class="flex gap-2">
-								<button
-									onclick={() => openEditModal(tag)}
-									class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
-								>
-									Edit
-								</button>
-								<button
-									onclick={() => openDeleteModal(tag.key)}
-									class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium"
-								>
+								<button onclick={() => openEditModal(tag)} class="button-secondary"> Edit </button>
+								<button onclick={() => openDeleteModal(tag.key)} class="button-danger">
 									Delete
 								</button>
 							</div>
 						</div>
 					{/if}
-				</div>
+				</article>
 			{/each}
 		</div>
 	{/if}
@@ -252,109 +266,83 @@
 
 <!-- Modal -->
 {#if showModal}
-	<div
-		class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-200"
-		onclick={closeModal}
+	<dialog
+		open
+		class="app-modal-overlay"
+		onclick={(event) => {
+			if (event.target === event.currentTarget) closeModal();
+		}}
 	>
-		<div
-			class="bg-gray-900 border border-white/20 rounded-lg shadow-2xl max-w-2xl w-full animate-in zoom-in duration-300"
-			style="transform-origin: left center;"
-			onclick={(e) => e.stopPropagation()}
-		>
-			<div class="px-6 py-4 border-b border-white/10 flex items-center justify-between">
-				<h2 class="text-xl font-bold text-white">
-					{modalMode === 'create' ? 'Create New Tag' : 'Edit Tag'}
+		<div class="app-modal-panel" aria-labelledby="tag-modal-title">
+			<div class="app-modal-header">
+				<h2 id="tag-modal-title" class="app-modal-title">
+					{modalMode === 'create' ? 'Create tag' : 'Edit tag'}
 				</h2>
-				<button
-					onclick={closeModal}
-					class="text-gray-400 hover:text-white transition-colors text-2xl leading-none"
-				>
-					×
+				<button onclick={closeModal} class="app-modal-close" aria-label="Close tag editor">
+					<svg class="size-4" viewBox="0 0 16 16" fill="none" aria-hidden="true"
+						><path d="m3 3 10 10M13 3 3 13" stroke="currentColor" stroke-width="1.5" /></svg
+					>
 				</button>
 			</div>
 
-			<div class="p-6 space-y-4">
+			<div class="app-modal-body space-y-5">
+				{#if modalError}<div class="error-banner !mb-0"><span>{modalError}</span></div>{/if}
 				<div>
-					<label for="tag-key" class="block text-sm font-medium text-gray-300 mb-2">
-						Key
-					</label>
+					<label for="tag-key" class="mb-2 block text-sm font-medium"> Key </label>
 					<input
 						id="tag-key"
 						type="text"
 						bind:value={modalKey}
-						placeholder="Enter tag key..."
-						class="w-full px-4 py-2 bg-black/40 border border-white/20 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-white placeholder-gray-500"
+						placeholder="for example, server-rules"
 					/>
 				</div>
 
 				<div>
-					<label for="tag-value" class="block text-sm font-medium text-gray-300 mb-2">
-						Value
-					</label>
+					<label for="tag-value" class="mb-2 block text-sm font-medium"> Value </label>
 					<textarea
 						id="tag-value"
 						bind:value={modalValue}
-						placeholder="Enter tag value..."
+						placeholder="Write the response RinBot should return"
 						rows="8"
-						class="w-full px-4 py-2 bg-black/40 border border-white/20 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-white placeholder-gray-500 resize-none"
+						class="resize-none"
 					></textarea>
 				</div>
 			</div>
 
-			<div class="px-6 py-4 border-t border-white/10 flex justify-end gap-3">
-				<button
-					onclick={closeModal}
-					class="px-4 py-2 bg-white/10 text-white rounded-lg hover:bg-white/20 transition-colors font-medium"
-				>
-					Cancel
-				</button>
-				<button
-					onclick={saveTag}
-					class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
-				>
+			<div class="app-modal-footer">
+				<button onclick={closeModal} class="button-secondary"> Cancel </button>
+				<button onclick={saveTag} class="button-primary">
 					{modalMode === 'create' ? 'Create' : 'Save'}
 				</button>
 			</div>
 		</div>
-	</div>
+	</dialog>
 {/if}
 
 <!-- Delete Confirmation Modal -->
 {#if showDeleteModal}
-	<div
-		class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-200"
-		onclick={closeDeleteModal}
+	<dialog
+		open
+		class="app-modal-overlay"
+		onclick={(event) => {
+			if (event.target === event.currentTarget) closeDeleteModal();
+		}}
 	>
-		<div
-			class="bg-gray-900 border border-white/20 rounded-lg shadow-2xl max-w-md w-full animate-in zoom-in duration-300"
-			style="transform-origin: left center;"
-			onclick={(e) => e.stopPropagation()}
-		>
-			<div class="px-6 py-4 border-b border-white/10">
-				<h2 class="text-xl font-bold text-white">Confirm Delete</h2>
+		<div class="app-modal-panel app-modal-panel--small" aria-labelledby="delete-tag-title">
+			<div class="app-modal-header">
+				<h2 id="delete-tag-title" class="app-modal-title">Delete tag?</h2>
 			</div>
 
-			<div class="p-6">
-				<p class="text-gray-300">
-					Are you sure you want to delete the tag <strong class="text-white">"{deleteKeyPending}"</strong
-					>? This action cannot be undone.
+			<div class="app-modal-body">
+				<p class="text-[#656158]">
+					The tag <strong class="text-[#24231f]">“{deleteKeyPending}”</strong> will be removed permanently.
 				</p>
 			</div>
 
-			<div class="px-6 py-4 border-t border-white/10 flex justify-end gap-3">
-				<button
-					onclick={closeDeleteModal}
-					class="px-4 py-2 bg-white/10 text-white rounded-lg hover:bg-white/20 transition-colors font-medium"
-				>
-					Cancel
-				</button>
-				<button
-					onclick={confirmDelete}
-					class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium"
-				>
-					Delete
-				</button>
+			<div class="app-modal-footer">
+				<button onclick={closeDeleteModal} class="button-secondary"> Cancel </button>
+				<button onclick={confirmDelete} class="button-danger"> Delete </button>
 			</div>
 		</div>
-	</div>
+	</dialog>
 {/if}

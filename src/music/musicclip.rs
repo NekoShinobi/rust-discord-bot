@@ -1,13 +1,14 @@
 use std::path::PathBuf;
 
+use crate::music::play::validate_media_url;
 use crate::{Context, Error, colors};
 
 use poise::serenity_prelude as serenity;
 use poise::serenity_prelude::CreateAttachment;
 use uuid::Uuid;
 use yt_dlp::Downloader;
-use yt_dlp::client::deps::Libraries;
 use yt_dlp::VideoSelection;
+use yt_dlp::client::deps::Libraries;
 
 async fn edit_audio_clip(
     input_path: &std::path::Path,
@@ -19,18 +20,16 @@ async fn edit_audio_clip(
     let duration_str = format!("{}", duration);
 
     let status = tokio::process::Command::new("ffmpeg")
-        .args([
-            "-ss",
-            &start_time_str,
-            "-t",
-            &duration_str,
-            "-i",
-            input_path.to_str().unwrap(),
-            "-acodec",
-            "mp3",
-            "-y",
-            output_path.to_str().unwrap(),
-        ])
+        .arg("-ss")
+        .arg(&start_time_str)
+        .arg("-t")
+        .arg(&duration_str)
+        .arg("-i")
+        .arg(input_path)
+        .arg("-acodec")
+        .arg("mp3")
+        .arg("-y")
+        .arg(output_path)
         .status()
         .await?;
 
@@ -48,7 +47,12 @@ pub async fn yt_edit(
     #[description = "Start time in seconds"] start_time: u32,
     #[description = "Duration of the clip in seconds (default 30)"] duration: Option<u32>,
 ) -> Result<(), Error> {
-    let duration = duration.unwrap_or(30).min(30);
+    ctx.defer().await?;
+    if let Err(message) = validate_media_url(&url) {
+        ctx.say(message).await?;
+        return Ok(());
+    }
+    let duration = duration.unwrap_or(30).clamp(1, 30);
 
     let libraries_dir = PathBuf::from("/usr/bin");
     let output_dir = PathBuf::from("output");
@@ -56,6 +60,8 @@ pub async fn yt_edit(
     let youtube = libraries_dir.join("yt-dlp");
     let ffmpeg = libraries_dir.join("ffmpeg");
     let libraries = Libraries::new(youtube, ffmpeg);
+
+    tokio::fs::create_dir_all(&output_dir).await?;
 
     log::info!("Downloading and editing clip from URL: {}", url);
 
@@ -69,7 +75,20 @@ pub async fn yt_edit(
     log::info!("Fetched video info: {:?}", video.title);
     log::debug!("Fetched video info: {:?}", video.extractor_info);
 
-    let audio_format = video.best_audio_format().unwrap();
+    if video
+        .duration
+        .is_some_and(|total| total <= i64::from(start_time))
+    {
+        ctx.say("The requested start time is beyond the end of the video.")
+            .await?;
+        return Ok(());
+    }
+
+    let Some(audio_format) = video.best_audio_format() else {
+        ctx.say("I couldn't find a usable audio stream for that video.")
+            .await?;
+        return Ok(());
+    };
 
     log::info!("Using audio format: {:?}", audio_format);
 
@@ -80,19 +99,18 @@ pub async fn yt_edit(
 
     log::info!("Downloading audio to temporary file: {}", audio_filename);
 
-    // Download the best audio format
     let audio_path = output_dir.join(&audio_filename);
-    downloader
-        .download(&video, &audio_path)
-        .execute_audio_stream()
-        .await?;
-
     let clip_path = output_dir.join(&clip_filename);
-    log::info!("Editing audio clip to file: {}", clip_path.display());
-    edit_audio_clip(&audio_path, &clip_path, start_time, duration).await?;
+    let result: Result<(), Error> = async {
+        downloader
+            .download(&video, &audio_path)
+            .execute_audio_stream()
+            .await?;
 
-    let reply = {
-        let embed = serenity::CreateEmbed::new()
+        log::info!("Editing audio clip to file: {}", clip_path.display());
+        edit_audio_clip(&audio_path, &clip_path, start_time, duration).await?;
+
+        let mut embed = serenity::CreateEmbed::new()
             .title(video.title.to_string())
             .description(format!(
                 "Here is your audio clip from {} (start: {}s, duration: {}s)",
@@ -109,19 +127,38 @@ pub async fn yt_edit(
                     true,
                 ),
             ])
-            .url(url)
-            .thumbnail(video.thumbnail.unwrap_or_default())
+            .url(url.clone())
             .color(colors::PINK)
             .footer(serenity::CreateEmbedFooter::new(format!(
                 "Requested by {}",
                 ctx.author().name
             )));
+        if let Some(thumbnail) = &video.thumbnail {
+            embed = embed.thumbnail(thumbnail);
+        }
 
-        poise::CreateReply::default().embed(embed)
-    };
-    // Reply with the audio clip attached
-    ctx.send(reply.attachment(CreateAttachment::path(&clip_path).await?))
+        let attachment = CreateAttachment::path(&clip_path).await?;
+        ctx.send(
+            poise::CreateReply::default()
+                .embed(embed)
+                .attachment(attachment),
+        )
         .await?;
+        Ok(())
+    }
+    .await;
 
-    Ok(())
+    for path in [&audio_path, &clip_path] {
+        if let Err(error) = tokio::fs::remove_file(path).await
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            log::warn!(
+                "Failed to remove temporary clip file {}: {:?}",
+                path.display(),
+                error
+            );
+        }
+    }
+
+    result
 }

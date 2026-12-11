@@ -55,10 +55,10 @@ struct Image {
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
-struct IDs {
-    ani_d_b: u32,
-    m_a_l: Vec<u32>,
-    i_d: u32,
+pub struct IDs {
+    pub ani_d_b: u32,
+    pub m_a_l: Vec<u32>,
+    pub i_d: u32,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -193,10 +193,10 @@ struct Sizes {
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
-struct Anime {
-    name: String,
+pub struct Anime {
+    pub name: String,
     images: Image,
-    i_ds: IDs,
+    pub i_ds: IDs,
     size: u32,
     links: Vec<Link>,
     ani_d_b: Option<AniDB>,
@@ -220,7 +220,36 @@ struct ShokoEpisodeResponse {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct ShokoSeriesResponse {
+    total: u32,
     list: Vec<Anime>,
+}
+
+// `/api/v3/Series` returns the full series representation, but the releases
+// dashboard only needs these three fields. Keep its parser deliberately narrow:
+// fields on unrelated nested resources (notably the deprecated image `ID`) can
+// then change without taking down the whole dashboard.
+#[derive(Debug, Deserialize)]
+struct ShokoSeriesListResponse {
+    #[serde(rename = "Total")]
+    total: u32,
+    #[serde(rename = "List")]
+    list: Vec<SeriesSummary>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SeriesSummary {
+    #[serde(rename = "Name")]
+    pub name: String,
+    #[serde(rename = "IDs")]
+    pub ids: SeriesSummaryIds,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SeriesSummaryIds {
+    #[serde(rename = "AniDB")]
+    pub anidb: u32,
+    #[serde(rename = "ID")]
+    pub id: u32,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -331,27 +360,36 @@ struct SeasonInfo {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
-struct AnimeIds {
-    #[serde(rename = "type")]
-    anime_type: Option<String>,
-    anidb_id: Option<u32>,
-    anilist_id: Option<u32>,
+struct TmdbIds {
+    tv: Option<u32>,
+    // Unlike `tv`, Fribb's anime-lists always emits this as an array (a movie can map
+    // to more than one TMDB entry, e.g. when it's been split into parts).
+    movie: Option<Vec<u32>>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct AnimeIds {
+    pub anidb_id: Option<u32>,
+    pub anilist_id: Option<u32>,
     animecountdown_id: Option<u32>,
     animenewsnetwork_id: Option<u32>,
     #[serde(rename = "anime-planet_id")]
     anime_planet_id: Option<String>,
     anisearch_id: Option<u32>,
-    imdb_id: Option<String>,
+    // Fribb's anime-lists always emits this as an array (even when it has a single value).
+    imdb_id: Option<Vec<String>>,
     kitsu_id: Option<u32>,
     livechart_id: Option<u32>,
     mal_id: Option<u32>,
     simkl_id: Option<u32>,
-    themoviedb_id: Option<u32>,
+    // Fribb's anime-lists always emits this as an object, e.g. `{"tv": 123}` or `{"movie": 456}`.
+    themoviedb_id: Option<TmdbIds>,
     tvdb_id: Option<u32>,
     season: Option<SeasonInfo>,
 }
 
-async fn fetch_and_cache_anime_list() -> Result<HashMap<u32, AnimeIds>, Box<dyn std::error::Error>> {
+async fn fetch_and_cache_anime_list() -> Result<HashMap<u32, AnimeIds>, Box<dyn std::error::Error>>
+{
     let url = "https://raw.githubusercontent.com/Fribb/anime-lists/refs/heads/master/anime-list-full.json";
     let local_path = "anime-list-full.json";
     let update_interval = Duration::from_secs(60 * 60 * 24); // 24 hours
@@ -378,32 +416,54 @@ async fn fetch_and_cache_anime_list() -> Result<HashMap<u32, AnimeIds>, Box<dyn 
     }
 
     let data = fs::read(local_path)?;
-    let anime_list: Vec<AnimeIds> = serde_json::from_slice(&data)?;
+    // Parse entries one at a time rather than as a single `Vec<AnimeIds>`: this upstream
+    // dataset isn't ours to control, and one record with an unexpected shape shouldn't
+    // take down id resolution for the entire library.
+    let raw_list: Vec<serde_json::Value> = serde_json::from_slice(&data)?;
 
-    // Build HashMap with anidb_id as key
     let mut map = HashMap::new();
-    for anime in anime_list {
-        if anime.anidb_id.is_some() {
-            map.insert(anime.anidb_id.unwrap(), anime);
+    let mut skipped = 0;
+    for value in raw_list {
+        match serde_json::from_value::<AnimeIds>(value) {
+            Ok(anime) => {
+                if let Some(anidb_id) = anime.anidb_id {
+                    map.insert(anidb_id, anime);
+                }
+            }
+            Err(_) => skipped += 1,
         }
     }
 
+    if skipped > 0 {
+        log::warn!(
+            "Skipped {} malformed entries while loading anime ID map",
+            skipped
+        );
+    }
     log::info!("Loaded {} anime entries into map", map.len());
     Ok(map)
 }
 
-fn get_anime_ids(anidb_id: u32) -> Option<AnimeIds> {
-    let result = ANIME_ID_MAP.get().and_then(|map| map.get(&anidb_id).cloned());
+pub fn get_anime_ids(anidb_id: u32) -> Option<AnimeIds> {
+    let result = ANIME_ID_MAP
+        .get()
+        .and_then(|map| map.get(&anidb_id).cloned());
     if let Some(ref ids) = result {
-        log::info!("Found anime IDs for anidb_id {}: anilist={:?}, mal={:?}, tmdb={:?}, imdb={:?}",
-            anidb_id, ids.anilist_id, ids.mal_id, ids.themoviedb_id, ids.imdb_id);
+        log::info!(
+            "Found anime IDs for anidb_id {}: anilist={:?}, mal={:?}, tmdb={:?}, imdb={:?}",
+            anidb_id,
+            ids.anilist_id,
+            ids.mal_id,
+            ids.themoviedb_id,
+            ids.imdb_id
+        );
     } else {
         log::warn!("No anime IDs found for anidb_id {}", anidb_id);
     }
     result
 }
 
-async fn initialize_anime_map() {
+pub async fn initialize_anime_map() {
     if ANIME_ID_MAP.get().is_none() {
         match fetch_and_cache_anime_list().await {
             Ok(map) => {
@@ -420,8 +480,17 @@ fn format_cross_platform_links(ids: &AnimeIds) -> String {
     let mut links = Vec::new();
 
     if let Some(anidb_id) = ids.anidb_id {
-        log::debug!("Formatting links for anidb_id {}: anilist={:?}, mal={:?}, animeplanet={:?}, imdb={:?}, simkl={:?}, tmdb={:?}, tvdb={:?}",
-            anidb_id, ids.anilist_id, ids.mal_id, ids.anime_planet_id, ids.imdb_id, ids.simkl_id, ids.themoviedb_id, ids.tvdb_id);
+        log::debug!(
+            "Formatting links for anidb_id {}: anilist={:?}, mal={:?}, animeplanet={:?}, imdb={:?}, simkl={:?}, tmdb={:?}, tvdb={:?}",
+            anidb_id,
+            ids.anilist_id,
+            ids.mal_id,
+            ids.anime_planet_id,
+            ids.imdb_id,
+            ids.simkl_id,
+            ids.themoviedb_id,
+            ids.tvdb_id
+        );
 
         links.push(format!("[AniDB](https://anidb.net/anime/{})", anidb_id));
     }
@@ -431,30 +500,44 @@ fn format_cross_platform_links(ids: &AnimeIds) -> String {
     }
 
     if let Some(animeplanet) = &ids.anime_planet_id {
-        links.push(format!("[Anime-Planet](https://www.anime-planet.com/anime/{})", animeplanet));
+        links.push(format!(
+            "[Anime-Planet](https://www.anime-planet.com/anime/{})",
+            animeplanet
+        ));
     }
 
-    if let Some(imdb) = &ids.imdb_id {
+    if let Some(imdb) = ids.imdb_id.as_ref().and_then(|list| list.first()) {
         links.push(format!("[IMDb](https://www.imdb.com/title/{})", imdb));
     }
 
     if let Some(mal) = ids.mal_id {
-        links.push(format!("[MyAnimeList](https://myanimelist.net/anime/{})", mal));
+        links.push(format!(
+            "[MyAnimeList](https://myanimelist.net/anime/{})",
+            mal
+        ));
     }
 
     if let Some(simkl) = ids.simkl_id {
         links.push(format!("[SIMKL](https://simkl.com/anime/{})", simkl));
     }
 
-    if let Some(tmdb) = ids.themoviedb_id {
-        // Use type from the anime data, default to "tv"
-        let tmdb_type = ids.anime_type.as_deref().unwrap_or("TV");
-        let tmdb_path = if tmdb_type == "Movie" || tmdb_type == "movie" { "movie" } else { "tv" };
-        links.push(format!("[TMDB](https://www.themoviedb.org/{}/{})", tmdb_path, tmdb));
+    if let Some(tmdb) = &ids.themoviedb_id {
+        if let Some(tv) = tmdb.tv {
+            links.push(format!("[TMDB](https://www.themoviedb.org/tv/{})", tv));
+        }
+        if let Some(movie) = tmdb.movie.as_ref().and_then(|list| list.first()) {
+            links.push(format!(
+                "[TMDB](https://www.themoviedb.org/movie/{})",
+                movie
+            ));
+        }
     }
 
     if let Some(tvdb) = ids.tvdb_id {
-        links.push(format!("[TVDB](https://thetvdb.com/?tab=series&id={})", tvdb));
+        links.push(format!(
+            "[TVDB](https://thetvdb.com/?tab=series&id={})",
+            tvdb
+        ));
     }
 
     if links.is_empty() {
@@ -465,7 +548,9 @@ fn format_cross_platform_links(ids: &AnimeIds) -> String {
 }
 
 fn convert_anidb_rating_to_10(rating: &AniDBRating) -> Option<f32> {
-    rating.value.map(|value| (value / rating.max_value as f32) * 10.0)
+    rating
+        .value
+        .map(|value| (value / rating.max_value as f32) * 10.0)
 }
 
 async fn search_mal_fallback(query: &str) -> Result<Option<JikanAnimeData>, Error> {
@@ -474,8 +559,10 @@ async fn search_mal_fallback(query: &str) -> Result<Option<JikanAnimeData>, Erro
     let resp = HTTP_CLIENT
         .get()
         .unwrap()
-        .get(format!("https://api.jikan.moe/v4/anime?q={}&limit=1",
-            urlencoding::encode(query)))
+        .get(format!(
+            "https://api.jikan.moe/v4/anime?q={}&limit=1",
+            urlencoding::encode(query)
+        ))
         .send()
         .await?;
 
@@ -484,6 +571,167 @@ async fn search_mal_fallback(query: &str) -> Result<Option<JikanAnimeData>, Erro
 
     let jikan_resp: JikanResponse = serde_json::from_str(&text)?;
     Ok(jikan_resp.data.into_iter().next())
+}
+
+/// Fetch every series in the Shoko library, paginating through `/api/v3/Series`.
+pub async fn list_all_series() -> Result<Vec<SeriesSummary>, Error> {
+    const PAGE_SIZE: u32 = 100;
+
+    let mut series = Vec::new();
+    let mut page = 1;
+
+    loop {
+        let resp = HTTP_CLIENT
+            .get()
+            .unwrap()
+            .get(format!(
+                "{}/api/v3/Series?pageSize={}&page={}",
+                &*SHOKO_SERVER_URL, PAGE_SIZE, page
+            ))
+            .header("apikey", &*SHOKO_SERVER_API_KEY)
+            .send()
+            .await?;
+
+        let text = resp.text().await?;
+        let mut parsed: ShokoSeriesListResponse = serde_json::from_str(text.as_str())?;
+        let got = parsed.list.len() as u32;
+        series.append(&mut parsed.list);
+
+        if got < PAGE_SIZE || series.len() as u32 >= parsed.total {
+            break;
+        }
+        page += 1;
+    }
+
+    Ok(series)
+}
+
+#[cfg(test)]
+mod series_list_tests {
+    use super::ShokoSeriesListResponse;
+
+    #[test]
+    fn series_summary_ignores_images_without_deprecated_id() {
+        let response = r#"{
+            "Total": 1,
+            "List": [{
+                "Name": "Example",
+                "IDs": { "ID": 42, "AniDB": 7 },
+                "Images": {
+                    "Posters": [{
+                        "ResourceID": 123,
+                        "Source": "AniDB",
+                        "Type": "Poster",
+                        "UID": "poster-123"
+                    }]
+                }
+            }]
+        }"#;
+
+        let parsed: ShokoSeriesListResponse = serde_json::from_str(response).unwrap();
+
+        assert_eq!(parsed.total, 1);
+        assert_eq!(parsed.list[0].name, "Example");
+        assert_eq!(parsed.list[0].ids.id, 42);
+        assert_eq!(parsed.list[0].ids.anidb, 7);
+    }
+}
+
+// Shoko.Server.API.v3.Models.Common.APIv0.Abstraction.Video.ReleaseSource, in declaration
+// order — the WebUI file-summary endpoint serializes `FileSource` as this raw ordinal
+// rather than the string name it uses elsewhere (e.g. `Overview.SourcesByType[].Type`).
+const RELEASE_SOURCE_NAMES: [&str; 11] = [
+    "Unknown",
+    "Other",
+    "TV",
+    "DVD",
+    "BluRay",
+    "Web",
+    "VHS",
+    "VCD",
+    "LaserDisc",
+    "Camera",
+    "Film",
+];
+
+fn release_source_name(ordinal: u8) -> &'static str {
+    RELEASE_SOURCE_NAMES
+        .get(ordinal as usize)
+        .copied()
+        .unwrap_or("Unknown")
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct FileSummaryGroupEntry {
+    group_name: Option<String>,
+    #[serde(default)]
+    file_source: Option<u8>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct FileSummary {
+    #[serde(default)]
+    groups: Vec<FileSummaryGroupEntry>,
+}
+
+#[derive(Debug, Clone)]
+pub struct CurrentRelease {
+    pub group: String,
+    pub sources: Vec<String>,
+}
+
+/// Every release group Shoko currently has files for in this series, along with the
+/// video source(s) (BluRay/Web/etc) it has for each — straight from the same WebUI
+/// endpoint (`WebUI/Series/{id}/FileSummary`) Shoko's own web interface uses, grouped
+/// server-side by group + source in a single call so we don't need a second request
+/// per episode/file to work this out.
+pub async fn get_current_releases(series_id: u32) -> Result<Vec<CurrentRelease>, Error> {
+    let resp = HTTP_CLIENT
+        .get()
+        .unwrap()
+        .get(format!(
+            "{}/api/v3/WebUI/Series/{}/FileSummary?groupBy=GroupName,FileSource",
+            &*SHOKO_SERVER_URL, series_id
+        ))
+        .header("apikey", &*SHOKO_SERVER_API_KEY)
+        .send()
+        .await?;
+    let status = resp.status();
+    let text = resp.text().await?;
+    if !status.is_success() {
+        return Err(format!(
+            "WebUI/Series/{}/FileSummary returned {}: {}",
+            series_id, status, text
+        )
+        .into());
+    }
+    let summary: FileSummary = serde_json::from_str(text.as_str()).map_err(|e| {
+        format!(
+            "Failed to parse WebUI/Series/{}/FileSummary response ({}): {}",
+            series_id, e, text
+        )
+    })?;
+
+    let mut releases: Vec<CurrentRelease> = Vec::new();
+    for entry in summary.groups {
+        let Some(name) = entry.group_name else {
+            continue;
+        };
+        let source = release_source_name(entry.file_source.unwrap_or(0)).to_string();
+
+        match releases.iter_mut().find(|r| r.group == name) {
+            Some(existing) if !existing.sources.contains(&source) => existing.sources.push(source),
+            Some(_) => {}
+            None => releases.push(CurrentRelease {
+                group: name,
+                sources: vec![source],
+            }),
+        }
+    }
+
+    Ok(releases)
 }
 
 #[poise::command(
@@ -567,15 +815,21 @@ pub async fn search(ctx: Context<'_>, value: String) -> Result<(), Error> {
 
     // Check if Shoko found results, otherwise fall back to MAL
     if results.list.is_empty() {
-        log::warn!("No Shoko results found for search: {}, trying MAL fallback", map.expression.parameter);
+        log::warn!(
+            "No Shoko results found for search: {}, trying MAL fallback",
+            map.expression.parameter
+        );
 
         match search_mal_fallback(&map.expression.parameter).await? {
             Some(mal_anime) => {
                 return handle_mal_result(ctx, mal_anime).await;
             }
             None => {
-                ctx.send(poise::CreateReply::default().content("No results found in Shoko or MyAnimeList."))
-                    .await?;
+                ctx.send(
+                    poise::CreateReply::default()
+                        .content("No results found in Shoko or MyAnimeList."),
+                )
+                .await?;
                 return Ok(());
             }
         }
@@ -851,7 +1105,9 @@ pub async fn search(ctx: Context<'_>, value: String) -> Result<(), Error> {
                 ("Aired Date", anidb.air_date.to_string(), true),
                 (
                     "Score",
-                    anidb.rating.as_ref()
+                    anidb
+                        .rating
+                        .as_ref()
                         .and_then(|r| convert_anidb_rating_to_10(r))
                         .map(|score| format!("{:.2}/10 (AniDB)", score))
                         .unwrap_or_else(|| "N/A".to_string()),
@@ -860,7 +1116,10 @@ pub async fn search(ctx: Context<'_>, value: String) -> Result<(), Error> {
                 (
                     "Releases.moe",
                     if alid > 0 {
-                        format!("[releases.moe](https://releases.moe/{})\n{}", alid, group_list)
+                        format!(
+                            "[releases.moe](https://releases.moe/{})\n{}",
+                            alid, group_list
+                        )
                     } else {
                         "N/A".to_string()
                     },
@@ -868,24 +1127,22 @@ pub async fn search(ctx: Context<'_>, value: String) -> Result<(), Error> {
                 ),
                 (
                     "Current Shoko Release",
-                    format!("[{}]({}/webui/collection/series/{}/overview)", release_group, &*SHOKO_SERVER_URL, result.i_ds.i_d),
+                    format!(
+                        "[{}]({}/webui/collection/series/{}/overview)",
+                        release_group, &*SHOKO_SERVER_URL, result.i_ds.i_d
+                    ),
                     true,
                 ),
                 (
                     "File Details",
-                    format!("[{}][{}][{}-bit][{}][{:.2} Mb/s]", video_codec, audio_codec, video_bit_depth, video_resolution, video_bit_rate),
+                    format!(
+                        "[{}][{}][{}-bit][{}][{:.2} Mb/s]",
+                        video_codec, audio_codec, video_bit_depth, video_resolution, video_bit_rate
+                    ),
                     true,
                 ),
-                (
-                    "File Sources",
-                    file_sources_text,
-                    true,
-                ),
-                (
-                    "Comparisons",
-                    comparisons,
-                    false,
-                )
+                ("File Sources", file_sources_text, true),
+                ("Comparisons", comparisons, false),
             ])
             .footer(footer)
             // Add a timestamp for the current time
@@ -904,17 +1161,21 @@ async fn handle_mal_result(ctx: Context<'_>, mal_anime: JikanAnimeData) -> Resul
 
     // Get cross-platform IDs if we have a MAL ID
     initialize_anime_map().await;
-    let cross_platform_ids = ANIME_ID_MAP.get()
-        .and_then(|map| {
-            map.values()
-                .find(|anime| anime.mal_id == Some(mal_anime.mal_id))
-                .cloned()
-        });
+    let cross_platform_ids = ANIME_ID_MAP.get().and_then(|map| {
+        map.values()
+            .find(|anime| anime.mal_id == Some(mal_anime.mal_id))
+            .cloned()
+    });
 
     let platform_links = cross_platform_ids
         .as_ref()
         .map(|ids| format_cross_platform_links(ids))
-        .unwrap_or_else(|| format!("[MyAnimeList](https://myanimelist.net/anime/{})", mal_anime.mal_id));
+        .unwrap_or_else(|| {
+            format!(
+                "[MyAnimeList](https://myanimelist.net/anime/{})",
+                mal_anime.mal_id
+            )
+        });
 
     let _alid = cross_platform_ids
         .as_ref()
@@ -922,18 +1183,16 @@ async fn handle_mal_result(ctx: Context<'_>, mal_anime: JikanAnimeData) -> Resul
         .unwrap_or(0);
 
     // Format description
-    let synopsis = mal_anime.synopsis.unwrap_or_else(|| "No synopsis available.".to_string());
-    let description = format!(
-        "{}\n\n**External Links:**\n{}",
-        synopsis,
-        platform_links
-    );
+    let synopsis = mal_anime
+        .synopsis
+        .unwrap_or_else(|| "No synopsis available.".to_string());
+    let description = format!("{}\n\n**External Links:**\n{}", synopsis, platform_links);
 
     // Format aired date
-    let aired_date = mal_anime.aired.from
-        .and_then(|date_str| {
-            chrono::DateTime::parse_from_rfc3339(&date_str).ok()
-        })
+    let aired_date = mal_anime
+        .aired
+        .from
+        .and_then(|date_str| chrono::DateTime::parse_from_rfc3339(&date_str).ok())
         .map(|dt| dt.format("%Y-%m-%d").to_string())
         .unwrap_or_else(|| "Unknown".to_string());
 
@@ -941,15 +1200,26 @@ async fn handle_mal_result(ctx: Context<'_>, mal_anime: JikanAnimeData) -> Resul
 
     let mut embed = serenity::CreateEmbed::new()
         .title(&mal_anime.title)
-        .url(format!("https://myanimelist.net/anime/{}", mal_anime.mal_id))
+        .url(format!(
+            "https://myanimelist.net/anime/{}",
+            mal_anime.mal_id
+        ))
         .description(description)
         .color(colors::SKY)
         .fields(vec![
-            ("Episodes", mal_anime.episodes.map(|e| e.to_string()).unwrap_or_else(|| "Unknown".to_string()), true),
+            (
+                "Episodes",
+                mal_anime
+                    .episodes
+                    .map(|e| e.to_string())
+                    .unwrap_or_else(|| "Unknown".to_string()),
+                true,
+            ),
             ("Aired Date", aired_date, true),
             (
                 "Score",
-                mal_anime.score
+                mal_anime
+                    .score
                     .map(|score| format!("{:.2}/10 (MAL)", score))
                     .unwrap_or_else(|| "N/A".to_string()),
                 true,

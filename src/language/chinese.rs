@@ -36,8 +36,10 @@ pub async fn hanzi(
     ctx: Context<'_>,
     #[description = "Chinese character to lookup"] char: String,
 ) -> Result<(), Error> {
-    let url = format!("https://api.hanzibase.net/character/{}",
-        urlencoding::encode(&char));
+    let url = format!(
+        "https://api.hanzibase.net/character/{}",
+        urlencoding::encode(&char)
+    );
     log::info!("Sending Request to {}", url);
     let resp = HTTP_CLIENT.get().unwrap().get(url).send().await?;
 
@@ -74,7 +76,11 @@ pub async fn hanzi(
     let reply = {
         let embed = serenity::CreateEmbed::new()
             .title(&ch.char)
-            .description(&ch.translations.clone().unwrap_or("No translations available".to_string()))
+            .description(
+                &ch.translations
+                    .clone()
+                    .unwrap_or("No translations available".to_string()),
+            )
             .fields(fields)
             .footer(footer)
             .color(colors::LAVENDER)

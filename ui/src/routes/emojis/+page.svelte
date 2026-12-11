@@ -22,6 +22,9 @@
 	let guilds = $state<string[]>(['All']);
 	let animatedFilter = $state<'all' | 'animated' | 'static'>('all');
 	let sortBy = $state<'name-asc' | 'name-desc'>('name-asc');
+	let isLoading = $state(true);
+	let error = $state('');
+	let copiedId = $state('');
 
 	// Track previous filter values to avoid unnecessary updates
 	let prevFilters = {
@@ -61,7 +64,7 @@
 		}
 
 		filteredEmojis = filtered;
-		
+
 		// Update previous values
 		prevFilters = {
 			searchText,
@@ -86,6 +89,8 @@
 	});
 
 	async function fetchEmojis() {
+		isLoading = true;
+		error = '';
 		try {
 			const response = await fetch('/api/emojis');
 			if (!response.ok) {
@@ -98,12 +103,19 @@
 			const uniqueGuilds = [...new Set(data.emojis.map((emoji) => emoji.guild_name))];
 			guilds = ['All', ...uniqueGuilds.sort()];
 		} catch (e) {
+			error = e instanceof Error ? e.message : 'Failed to fetch emojis';
 			console.error('Error fetching emojis:', e);
+		} finally {
+			isLoading = false;
 		}
 	}
 
-	function copyToClipboard(emoji: Emoji) {
-		navigator.clipboard.writeText(emoji.id);
+	async function copyToClipboard(emoji: Emoji) {
+		await navigator.clipboard.writeText(emoji.id);
+		copiedId = emoji.id;
+		setTimeout(() => {
+			if (copiedId === emoji.id) copiedId = '';
+		}, 1500);
 	}
 
 	onMount(() => {
@@ -111,75 +123,97 @@
 	});
 </script>
 
-<div class="max-w-7xl mx-auto">
-	<h1 class="text-3xl font-bold text-white mb-6">Emojis</h1>
+<div class="page-shell">
+	<header class="page-heading">
+		<div>
+			<p class="page-kicker">Asset library / {emojis.length} items</p>
+			<h1 class="page-title">Emojis</h1>
+			<p class="page-intro">
+				Browse custom assets across connected servers. Select any tile to copy its Discord
+				identifier.
+			</p>
+		</div>
+	</header>
 
-	<div class="bg-white/5 backdrop-blur-sm rounded-lg shadow-lg border border-white/10 p-6 mb-6">
-		<div class="flex flex-col md:flex-row gap-4 mb-4">
-			<input
-				type="text"
-				bind:value={searchText}
-				placeholder="Search emojis..."
-				class="flex-1 px-4 py-2 bg-black/40 border border-white/20 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-white placeholder-gray-500"
-			/>
-			<select
-				bind:value={selectedGuild}
-				class="px-4 py-2 bg-black/40 border border-white/20 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-white"
+	<div class="toolbar mb-4">
+		<div class="relative">
+			<svg
+				class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#8a857b]"
+				viewBox="0 0 24 24"
+				fill="none"
+				aria-hidden="true"
+				><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.5" /><path
+					d="m16 16 4 4"
+					stroke="currentColor"
+					stroke-width="1.5"
+				/></svg
 			>
-				{#each guilds as guild (guild)}
-					<option value={guild}>{guild}</option>
-				{/each}
-			</select>
-			<select
-				bind:value={animatedFilter}
-				class="px-4 py-2 bg-black/40 border border-white/20 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-white"
-			>
-				<option value="all">All Types</option>
-				<option value="animated">Animated Only</option>
-				<option value="static">Static Only</option>
-			</select>
-			<select
-				bind:value={sortBy}
-				class="px-4 py-2 bg-black/40 border border-white/20 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-white"
-			>
-				<option value="name-asc">Name (A-Z)</option>
-				<option value="name-desc">Name (Z-A)</option>
-			</select>
+			<input type="text" bind:value={searchText} placeholder="Search emoji names" class="!pl-10" />
 		</div>
-		<div class="mt-4 text-sm text-gray-400">
-			Showing {filteredEmojis.length} of {emojis.length} emojis
-		</div>
+		<select bind:value={selectedGuild} aria-label="Filter by server">
+			{#each guilds as guild (guild)}
+				<option value={guild}>{guild}</option>
+			{/each}
+		</select>
+		<select bind:value={animatedFilter} aria-label="Filter by animation">
+			<option value="all">All Types</option>
+			<option value="animated">Animated Only</option>
+			<option value="static">Static Only</option>
+		</select>
+		<select bind:value={sortBy} aria-label="Sort emojis">
+			<option value="name-asc">Name (A-Z)</option>
+			<option value="name-desc">Name (Z-A)</option>
+		</select>
 	</div>
-    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-3">
-        {#each filteredEmojis as emoji (emoji.id)}
-            <button
-                onclick={() => copyToClipboard(emoji)}
-                class="bg-white/5 border border-white/10 rounded-lg p-3 hover:bg-white/10 transition-all hover:border-white/30 hover:scale-105 group relative"
-                title="Click to copy"
-            >
-                <div class="flex flex-col items-center gap-2">
-                    <img
-                        src={emoji.url}
-                        alt={emoji.name}
-                        class="w-12 h-12 object-contain"
-                        loading="lazy"
-                        decoding="async"
-                    />
-                    <span class="text-xs text-gray-300 text-center truncate w-full group-hover:text-white">
-                        :{emoji.name}:
-                    </span>
-                    {#if emoji.animated}
-                        <span
-                            class="absolute top-1 right-1 px-1.5 py-0.5 text-[10px] font-semibold bg-purple-500/30 text-purple-300 border border-purple-500/50 rounded"
-                        >
-                            GIF
-                        </span>
-                    {/if}
-                </div>
-                <div
-                    class="absolute inset-0 bg-green-500/0 group-active:bg-green-500/20 rounded-lg transition-colors pointer-events-none"
-                ></div>
-            </button>
-        {/each}
-    </div>
+	<p class="meta-line mb-8">Showing {filteredEmojis.length} of {emojis.length} assets</p>
+	{#if error}<div class="error-banner">
+			<strong>Emoji library unavailable.</strong><span>{error}</span>
+		</div>{/if}
+	{#if isLoading}
+		<div
+			class="grid grid-cols-2 gap-px overflow-hidden border border-[#d8d2c5] bg-[#d8d2c5] sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8"
+		>
+			{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] as index (index)}<div
+					class="grid aspect-square place-items-center bg-[#f7f4ed]"
+				>
+					<div class="skeleton size-12 rounded-md"></div>
+				</div>{/each}
+		</div>
+	{:else if filteredEmojis.length === 0}
+		<div class="empty-state">
+			<h2>No matching emojis</h2>
+			<p>Adjust the name, server, or animation filters.</p>
+		</div>
+	{:else}
+		<div
+			class="stagger-in grid grid-cols-2 gap-px overflow-hidden border border-[#d8d2c5] bg-[#d8d2c5] sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8"
+		>
+			{#each filteredEmojis as emoji, index (emoji.id)}
+				<button
+					style="--index: {index}"
+					onclick={() => copyToClipboard(emoji)}
+					class="group relative flex aspect-square min-w-0 flex-col items-center justify-center gap-4 bg-[#f7f4ed] p-3 transition-colors duration-300 hover:bg-white active:bg-[#ebe7de]"
+					title="Copy {emoji.name} identifier"
+				>
+					<img
+						src={emoji.url}
+						alt="{emoji.name} custom emoji"
+						class="size-12 object-contain transition-transform duration-300 group-hover:-translate-y-1 group-hover:scale-110"
+						loading="lazy"
+						decoding="async"
+					/>
+					<span class="w-full truncate font-mono text-[0.65rem] text-[#656158]">:{emoji.name}:</span
+					>
+					{#if emoji.animated}<span
+							class="absolute top-2 right-2 border border-[#c64f2c]/30 px-1.5 py-0.5 font-mono text-[0.52rem] tracking-wide text-[#c64f2c] uppercase"
+							>GIF</span
+						>{/if}
+					{#if copiedId === emoji.id}<span
+							class="absolute inset-x-2 bottom-2 bg-[#24231f] py-1 font-mono text-[0.58rem] text-[#f7f4ed]"
+							>Copied</span
+						>{/if}
+				</button>
+			{/each}
+		</div>
+	{/if}
 </div>

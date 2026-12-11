@@ -75,7 +75,6 @@
 	// Modal state
 	let showModal = $state(false);
 	let modalMode = $state<'create' | 'edit'>('create');
-	let currentTicket = $state<TicketMenu | null>(null);
 
 	// Form fields
 	let formId = $state('');
@@ -84,7 +83,7 @@
 	let formCategoryId = $state('');
 
 	// Embed config
-	let embedTitle = $state('🎫 Support Tickets');
+	let embedTitle = $state('Support tickets');
 	let embedDescription = $state('Click the button below to create a support ticket.');
 	let embedUrl = $state('');
 	let embedColor = $state('#5865F2');
@@ -98,7 +97,9 @@
 
 	// Button config
 	let buttonLabel = $state('Create Ticket');
-	let buttonEmoji = $state('🎫');
+	let buttonEmoji = $state('');
+	let modalError = $state('');
+	let deleteError = $state('');
 
 	// Modal config
 	let modalTitleLabel = $state('Title');
@@ -150,13 +151,14 @@
 	function openCreateModal() {
 		modalMode = 'create';
 		resetForm();
+		modalError = '';
 		showModal = true;
 	}
 
 	function openEditModal(ticket: TicketMenu) {
 		modalMode = 'edit';
-		currentTicket = ticket;
 		loadTicketIntoForm(ticket);
+		modalError = '';
 		showModal = true;
 	}
 
@@ -165,7 +167,7 @@
 		formChannelId = '';
 		formGuildId = '';
 		formCategoryId = '';
-		embedTitle = '🎫 Support Tickets';
+		embedTitle = 'Support tickets';
 		embedDescription = 'Click the button below to create a support ticket.';
 		embedUrl = '';
 		embedColor = '#5865F2';
@@ -177,7 +179,7 @@
 		embedImageUrl = '';
 		embedThumbnailUrl = '';
 		buttonLabel = 'Create Ticket';
-		buttonEmoji = '🎫';
+		buttonEmoji = '';
 		modalTitleLabel = 'Title';
 		modalTitlePlaceholder = 'Brief description of your issue';
 		modalDescLabel = 'Description';
@@ -192,7 +194,9 @@
 		embedTitle = ticket.embed_config.title || '';
 		embedDescription = ticket.embed_config.description || '';
 		embedUrl = ticket.embed_config.url || '';
-		embedColor = ticket.embed_config.color ? `#${ticket.embed_config.color.toString(16).padStart(6, '0')}` : '#5865F2';
+		embedColor = ticket.embed_config.color
+			? `#${ticket.embed_config.color.toString(16).padStart(6, '0')}`
+			: '#5865F2';
 		embedAuthorName = ticket.embed_config.author_name || '';
 		embedAuthorUrl = ticket.embed_config.author_url || '';
 		embedAuthorIcon = ticket.embed_config.author_icon_url || '';
@@ -210,14 +214,14 @@
 
 	function closeModal() {
 		showModal = false;
-		currentTicket = null;
 	}
 
 	async function saveTicket() {
 		if (!formId.trim() || !formChannelId || !formGuildId || !formCategoryId) {
-			alert('ID, Channel, Guild, and Category are required');
+			modalError = 'Menu ID, channel, guild, and category are required.';
 			return;
 		}
+		modalError = '';
 
 		const colorNum = parseInt(embedColor.replace('#', ''), 16);
 
@@ -281,12 +285,13 @@
 			await fetchTickets();
 			closeModal();
 		} catch (e) {
-			alert(e instanceof Error ? e.message : 'Failed to save ticket');
+			modalError = e instanceof Error ? e.message : 'Failed to save ticket';
 		}
 	}
 
 	function confirmDelete(id: string) {
 		deleteIdPending = id;
+		deleteError = '';
 		showDeleteModal = true;
 	}
 
@@ -304,24 +309,24 @@
 			showDeleteModal = false;
 			deleteIdPending = '';
 		} catch (e) {
-			alert(e instanceof Error ? e.message : 'Failed to delete ticket');
+			deleteError = e instanceof Error ? e.message : 'Failed to delete ticket';
 		}
 	}
 
 	function getChannelName(channelId: number): string {
-		const channel = channels.find(c => c.id === channelId.toString());
+		const channel = channels.find((c) => c.id === channelId.toString());
 		return channel ? `#${channel.name} (${channel.guild_name})` : `Channel ${channelId}`;
 	}
 
 	function getCategoryName(categoryId: number): string {
-		const category = categories.find(c => c.id === categoryId.toString());
+		const category = categories.find((c) => c.id === categoryId.toString());
 		return category ? `${category.name} (${category.guild_name})` : `Category ${categoryId}`;
 	}
 
 	// When channel changes, auto-set guild
 	$effect(() => {
 		if (formChannelId) {
-			const channel = channels.find(c => c.id === formChannelId);
+			const channel = channels.find((c) => c.id === formChannelId);
 			if (channel) {
 				formGuildId = channel.guild_id;
 			}
@@ -329,24 +334,33 @@
 	});
 </script>
 
-<div class="container">
+<div class="ticket-page">
 	<div class="header">
-		<h1>🎫 Ticket Menus</h1>
-		<button onclick={openCreateModal} class="btn-primary">Create New Ticket Menu</button>
+		<div>
+			<p class="eyebrow">Workflow builder / {tickets.length} configured</p>
+			<h1>Ticket menus</h1>
+			<p class="intro">
+				Configure the embeds, buttons, and intake fields that open support tickets inside Discord.
+			</p>
+		</div>
+		<button onclick={openCreateModal} class="btn-primary"
+			><span aria-hidden="true">+</span> New ticket menu</button
+		>
 	</div>
 
 	{#if isLoading}
-		<div class="loading">Loading tickets...</div>
+		<div class="loading"><span></span><span></span><span></span></div>
 	{:else if error}
 		<div class="error">{error}</div>
 	{:else if tickets.length === 0}
 		<div class="empty">
-			<p>No ticket menus configured yet.</p>
-			<button onclick={openCreateModal} class="btn-primary">Create Your First Ticket Menu</button>
+			<h2>No ticket menus yet</h2>
+			<p>Create the first entry point for support requests.</p>
+			<button onclick={openCreateModal} class="btn-primary">Create ticket menu</button>
 		</div>
 	{:else}
 		<div class="tickets-grid">
-			{#each tickets as ticket}
+			{#each tickets as ticket (ticket.id)}
 				<div class="ticket-card">
 					<div class="ticket-header">
 						<h3>{ticket.id}</h3>
@@ -383,15 +397,31 @@
 
 <!-- Create/Edit Modal -->
 {#if showModal}
-	<div class="modal-overlay" onclick={closeModal}>
-		<div class="modal" onclick={(e) => e.stopPropagation()}>
-			<div class="modal-header">
-				<h2>{modalMode === 'create' ? 'Create Ticket Menu' : 'Edit Ticket Menu'}</h2>
-				<button onclick={closeModal} class="btn-close">×</button>
+	<dialog
+		open
+		class="app-modal-overlay modal-overlay"
+		onclick={(event) => {
+			if (event.target === event.currentTarget) closeModal();
+		}}
+	>
+		<div class="app-modal-panel modal" aria-labelledby="ticket-modal-title">
+			<div class="app-modal-header modal-header">
+				<h2 id="ticket-modal-title" class="app-modal-title">
+					{modalMode === 'create' ? 'Create ticket menu' : 'Edit ticket menu'}
+				</h2>
+				<button
+					onclick={closeModal}
+					class="app-modal-close btn-close"
+					aria-label="Close ticket editor"
+					><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"
+						><path d="m3 3 10 10M13 3 3 13" stroke="currentColor" stroke-width="1.5" /></svg
+					></button
+				>
 			</div>
-			<div class="modal-body">
+			<div class="app-modal-body modal-body">
+				{#if modalError}<div class="form-error">{modalError}</div>{/if}
 				<div class="form-section">
-					<h3>Basic Settings</h3>
+					<h3>Basic settings</h3>
 					<div class="form-group">
 						<label for="id">Menu ID *</label>
 						<input
@@ -406,7 +436,7 @@
 						<label for="channel">Channel *</label>
 						<select id="channel" bind:value={formChannelId}>
 							<option value="">Select a channel</option>
-							{#each channels as channel}
+							{#each channels as channel (channel.id)}
 								<option value={channel.id}>
 									#{channel.name} ({channel.guild_name})
 								</option>
@@ -425,7 +455,7 @@
 				</div>
 
 				<div class="form-section">
-					<h3>Embed Configuration</h3>
+					<h3>Embed configuration</h3>
 					<div class="form-group">
 						<label for="embed-title">Title</label>
 						<input id="embed-title" type="text" bind:value={embedTitle} />
@@ -447,15 +477,25 @@
 					<div class="form-row">
 						<div class="form-group">
 							<label for="embed-image">Image URL</label>
-							<input id="embed-image" type="text" bind:value={embedImageUrl} placeholder="https://..." />
+							<input
+								id="embed-image"
+								type="text"
+								bind:value={embedImageUrl}
+								placeholder="https://..."
+							/>
 						</div>
 						<div class="form-group">
 							<label for="embed-thumb">Thumbnail URL</label>
-							<input id="embed-thumb" type="text" bind:value={embedThumbnailUrl} placeholder="https://..." />
+							<input
+								id="embed-thumb"
+								type="text"
+								bind:value={embedThumbnailUrl}
+								placeholder="https://..."
+							/>
 						</div>
 					</div>
 					<details>
-						<summary>Advanced Embed Options</summary>
+						<summary>Advanced embed options</summary>
 						<div class="form-group">
 							<label for="embed-author-name">Author Name</label>
 							<input id="embed-author-name" type="text" bind:value={embedAuthorName} />
@@ -463,11 +503,21 @@
 						<div class="form-row">
 							<div class="form-group">
 								<label for="embed-author-url">Author URL</label>
-								<input id="embed-author-url" type="text" bind:value={embedAuthorUrl} placeholder="https://..." />
+								<input
+									id="embed-author-url"
+									type="text"
+									bind:value={embedAuthorUrl}
+									placeholder="https://..."
+								/>
 							</div>
 							<div class="form-group">
 								<label for="embed-author-icon">Author Icon URL</label>
-								<input id="embed-author-icon" type="text" bind:value={embedAuthorIcon} placeholder="https://..." />
+								<input
+									id="embed-author-icon"
+									type="text"
+									bind:value={embedAuthorIcon}
+									placeholder="https://..."
+								/>
 							</div>
 						</div>
 						<div class="form-row">
@@ -477,14 +527,19 @@
 							</div>
 							<div class="form-group">
 								<label for="embed-footer-icon">Footer Icon URL</label>
-								<input id="embed-footer-icon" type="text" bind:value={embedFooterIcon} placeholder="https://..." />
+								<input
+									id="embed-footer-icon"
+									type="text"
+									bind:value={embedFooterIcon}
+									placeholder="https://..."
+								/>
 							</div>
 						</div>
 					</details>
 				</div>
 
 				<div class="form-section">
-					<h3>Button Configuration</h3>
+					<h3>Button configuration</h3>
 					<div class="form-row">
 						<div class="form-group">
 							<label for="button-label">Label *</label>
@@ -492,13 +547,18 @@
 						</div>
 						<div class="form-group">
 							<label for="button-emoji">Emoji</label>
-							<input id="button-emoji" type="text" bind:value={buttonEmoji} placeholder="🎫" />
+							<input
+								id="button-emoji"
+								type="text"
+								bind:value={buttonEmoji}
+								placeholder="Optional custom emoji"
+							/>
 						</div>
 					</div>
 				</div>
 
 				<div class="form-section">
-					<h3>Modal Configuration</h3>
+					<h3>Modal configuration</h3>
 					<div class="form-group">
 						<label for="modal-title-label">Title Field Label *</label>
 						<input id="modal-title-label" type="text" bind:value={modalTitleLabel} />
@@ -517,42 +577,45 @@
 					</div>
 				</div>
 			</div>
-			<div class="modal-footer">
+			<div class="app-modal-footer modal-footer">
 				<button onclick={closeModal} class="btn-secondary">Cancel</button>
 				<button onclick={saveTicket} class="btn-primary">
 					{modalMode === 'create' ? 'Create' : 'Update'}
 				</button>
 			</div>
 		</div>
-	</div>
+	</dialog>
 {/if}
 
 <!-- Delete Confirmation Modal -->
 {#if showDeleteModal}
-	<div class="modal-overlay" onclick={() => (showDeleteModal = false)}>
-		<div class="modal modal-small" onclick={(e) => e.stopPropagation()}>
-			<div class="modal-header">
-				<h2>Confirm Delete</h2>
+	<dialog
+		open
+		class="app-modal-overlay modal-overlay"
+		onclick={(event) => {
+			if (event.target === event.currentTarget) showDeleteModal = false;
+		}}
+	>
+		<div
+			class="app-modal-panel app-modal-panel--small modal modal-small"
+			aria-labelledby="delete-ticket-title"
+		>
+			<div class="app-modal-header modal-header">
+				<h2 id="delete-ticket-title" class="app-modal-title">Delete ticket menu?</h2>
 			</div>
-			<div class="modal-body">
-				<p>Are you sure you want to delete ticket menu <strong>{deleteIdPending}</strong>?</p>
-				<p class="warning">This action cannot be undone.</p>
+			<div class="app-modal-body modal-body">
+				{#if deleteError}<div class="form-error">{deleteError}</div>{/if}
+				<p>Ticket menu <strong>{deleteIdPending}</strong> will be removed permanently.</p>
 			</div>
-			<div class="modal-footer">
+			<div class="app-modal-footer modal-footer">
 				<button onclick={() => (showDeleteModal = false)} class="btn-secondary">Cancel</button>
 				<button onclick={deleteTicket} class="btn-delete">Delete</button>
 			</div>
 		</div>
-	</div>
+	</dialog>
 {/if}
 
 <style>
-	.container {
-		max-width: 1200px;
-		margin: 0 auto;
-		padding: 2rem;
-	}
-
 	.header {
 		display: flex;
 		justify-content: space-between;
@@ -833,8 +896,368 @@
 		color: #00c9ff;
 	}
 
-	.warning {
-		color: #faa61a;
+	/* Operations-desk redesign overrides */
+	.ticket-page {
+		width: min(100%, 88rem);
+		margin: 0 auto;
+	}
+	.header {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 2rem;
+		align-items: end;
+		margin-bottom: clamp(2rem, 5vw, 4rem);
+	}
+	.eyebrow {
+		font: 600 0.7rem var(--font-family-mono);
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: var(--accent);
+	}
+	h1 {
+		margin: 0.65rem 0 0;
+		font-size: clamp(2.35rem, 6vw, 4.8rem);
+		font-weight: 650;
+		line-height: 0.92;
+		letter-spacing: -0.055em;
+		color: var(--ink);
+	}
+	.intro {
+		max-width: 58ch;
+		margin-top: 1rem;
+		line-height: 1.65;
+		color: var(--muted);
+	}
+	.loading,
+	.error,
+	.empty {
+		padding: clamp(3rem, 8vw, 7rem) 1.5rem;
+		text-align: center;
+		border-block: 1px solid var(--line);
+		color: var(--muted);
+	}
+	.loading {
+		display: grid;
+		gap: 1px;
+		padding: 0;
+		background: var(--line);
+	}
+	.loading span {
+		height: 5rem;
+		background: rgba(247, 244, 237, 0.85);
+	}
+	.empty h2 {
+		font-size: 1.5rem;
+		font-weight: 600;
+		letter-spacing: -0.025em;
+	}
+	.empty p {
+		margin: 0.6rem auto 1.5rem;
+	}
+	.error,
+	.form-error {
+		color: #812d24;
+		background: #f3dfd8;
+		border-left: 3px solid var(--danger);
+	}
+	.form-error {
+		margin-bottom: 1.5rem;
+		padding: 0.85rem 1rem;
 		font-size: 0.9rem;
+	}
+	.tickets-grid {
+		display: block;
+		border-top: 1px solid var(--line);
+	}
+	.ticket-card {
+		display: grid;
+		grid-template-columns: minmax(12rem, 0.55fr) 1fr;
+		gap: 2rem;
+		padding: 1.5rem 0.5rem;
+		background: transparent;
+		border: 0;
+		border-bottom: 1px solid var(--line);
+		border-radius: 0;
+		transition: background-color 0.25s ease;
+	}
+	.ticket-card:hover {
+		background: rgba(247, 244, 237, 0.7);
+	}
+	.ticket-header {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 1rem;
+		margin: 0;
+	}
+	.ticket-header h3 {
+		margin: 0;
+		color: var(--ink);
+		font-size: 1.25rem;
+		font-weight: 600;
+		letter-spacing: -0.025em;
+	}
+	.ticket-actions {
+		display: flex;
+		gap: 0.5rem;
+	}
+	.ticket-info {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 1rem 1.5rem;
+	}
+	.info-row {
+		display: block;
+		min-width: 0;
+		font-size: 0.88rem;
+		color: #565249;
+	}
+	.info-row .label {
+		display: block;
+		min-width: 0;
+		margin-bottom: 0.25rem;
+		font: 500 0.6rem var(--font-family-mono);
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--muted);
+	}
+	.message-id {
+		font-family: var(--font-family-mono);
+		font-size: 0.8rem;
+		overflow-wrap: anywhere;
+	}
+	.btn-primary,
+	.btn-secondary,
+	.btn-edit,
+	.btn-delete,
+	.btn-close {
+		display: inline-flex;
+		min-height: 2.7rem;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5rem;
+		padding: 0.65rem 1rem;
+		border: 1px solid transparent;
+		border-radius: 0.38rem;
+		font-size: 0.84rem;
+		font-weight: 600;
+		transition:
+			transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+			background-color 0.22s ease,
+			color 0.22s ease;
+	}
+	.btn-primary {
+		color: #fffaf3;
+		background: var(--accent);
+	}
+	.btn-primary:hover {
+		background: var(--accent-dark);
+		transform: translateY(-2px);
+	}
+	.btn-secondary,
+	.btn-edit {
+		color: var(--ink);
+		background: transparent;
+		border-color: #bdb6a9;
+	}
+	.btn-secondary:hover,
+	.btn-edit:hover {
+		background: var(--paper-deep);
+		transform: translateY(-2px);
+	}
+	.btn-delete {
+		color: var(--danger);
+		background: transparent;
+		border-color: rgba(179, 58, 47, 0.35);
+	}
+	.btn-delete:hover {
+		color: white;
+		background: var(--danger);
+		transform: translateY(-2px);
+	}
+	.btn-edit,
+	.btn-delete {
+		min-height: 2.2rem;
+		padding: 0.4rem 0.7rem;
+		font-size: 0.76rem;
+	}
+	.btn-primary:active,
+	.btn-secondary:active,
+	.btn-edit:active,
+	.btn-delete:active {
+		transform: translateY(1px) scale(0.98);
+	}
+	.btn-close {
+		width: 2.4rem;
+		height: 2.4rem;
+		min-height: 0;
+		padding: 0;
+		color: var(--muted);
+		background: transparent;
+	}
+	.btn-close svg {
+		width: 1rem;
+	}
+	.btn-close:hover {
+		color: var(--ink);
+		background: var(--paper-deep);
+	}
+	.modal-overlay {
+		position: fixed;
+		inset: 0;
+		z-index: 50;
+		display: flex;
+		width: 100%;
+		max-width: none;
+		height: 100%;
+		max-height: none;
+		align-items: center;
+		justify-content: center;
+		margin: 0;
+		padding: 1rem;
+		background: rgba(36, 35, 31, 0.72);
+		border: 0;
+		backdrop-filter: blur(8px);
+	}
+	.modal {
+		width: min(100%, 46rem);
+		max-width: 46rem;
+		max-height: 90dvh;
+		overflow-y: auto;
+		color: var(--ink);
+		background: var(--paper);
+		border: 1px solid var(--line);
+		border-radius: 0.8rem;
+		box-shadow: 0 30px 80px -40px rgba(20, 15, 10, 0.8);
+	}
+	.modal-small {
+		max-width: 28rem;
+	}
+	.modal-header {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 1.25rem 1.5rem;
+		background: rgba(247, 244, 237, 0.94);
+		border-bottom: 1px solid var(--line);
+		backdrop-filter: blur(12px);
+	}
+	.modal-header h2 {
+		margin: 0;
+		color: var(--ink);
+		font-size: 1.4rem;
+		font-weight: 600;
+		letter-spacing: -0.03em;
+	}
+	.modal-body {
+		padding: 1.5rem;
+	}
+	.modal-footer {
+		position: sticky;
+		bottom: 0;
+		display: flex;
+		justify-content: flex-end;
+		gap: 0.75rem;
+		padding: 1rem 1.5rem;
+		background: rgba(247, 244, 237, 0.94);
+		border-top: 1px solid var(--line);
+		backdrop-filter: blur(12px);
+	}
+	.form-section {
+		margin-bottom: 2.25rem;
+		padding-top: 0.25rem;
+	}
+	.form-section + .form-section {
+		padding-top: 1.5rem;
+		border-top: 1px solid var(--line);
+	}
+	.form-section h3 {
+		margin: 0 0 1.15rem;
+		color: var(--ink);
+		font-size: 1.05rem;
+		font-weight: 600;
+	}
+	.form-group {
+		flex: 1;
+		margin-bottom: 1rem;
+	}
+	.form-row {
+		display: flex;
+		gap: 1rem;
+	}
+	label {
+		display: block;
+		margin-bottom: 0.45rem;
+		color: var(--ink);
+		font-size: 0.82rem;
+		font-weight: 500;
+	}
+	input[type='text'],
+	select,
+	textarea {
+		width: 100%;
+		min-height: 2.85rem;
+		padding: 0.68rem 0.85rem;
+		color: var(--ink);
+		background: rgba(255, 255, 255, 0.55);
+		border: 1px solid var(--line);
+		border-radius: 0.4rem;
+	}
+	input[type='color'] {
+		width: 100%;
+		height: 2.85rem;
+		padding: 0.2rem;
+		background: white;
+		border: 1px solid var(--line);
+		border-radius: 0.4rem;
+	}
+	input:focus,
+	select:focus,
+	textarea:focus {
+		outline: none;
+		border-color: var(--accent);
+		box-shadow: 0 0 0 3px rgba(198, 79, 44, 0.12);
+	}
+	input:disabled {
+		opacity: 0.55;
+		cursor: not-allowed;
+	}
+	details {
+		margin-top: 1rem;
+		padding: 1rem;
+		background: var(--paper-deep);
+		border-radius: 0.45rem;
+	}
+	summary {
+		margin: 0;
+		color: var(--accent-dark);
+		user-select: none;
+	}
+	details[open] summary {
+		margin-bottom: 1rem;
+	}
+	@media (max-width: 767px) {
+		.header {
+			grid-template-columns: 1fr;
+			align-items: start;
+		}
+		h1 {
+			font-size: clamp(2.45rem, 14vw, 3.8rem);
+		}
+		.ticket-card {
+			grid-template-columns: 1fr;
+			padding-inline: 0;
+		}
+		.ticket-info {
+			grid-template-columns: 1fr;
+		}
+		.form-row {
+			flex-direction: column;
+			gap: 0;
+		}
 	}
 </style>

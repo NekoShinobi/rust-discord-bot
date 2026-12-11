@@ -21,6 +21,7 @@
 	let selectedCategory = $state('All');
 	let categories = $state<string[]>(['All']);
 	let isLoading = $state(true);
+	let error = $state('');
 
 	// Configure marked to use GitHub Flavored Markdown
 	marked.setOptions({
@@ -35,6 +36,7 @@
 
 	async function fetchCommands() {
 		isLoading = true;
+		error = '';
 		try {
 			const response = await fetch('/api/commands');
 			if (!response.ok) {
@@ -48,6 +50,7 @@
 			const uniqueCategories = [...new Set(data.commands.map((cmd) => cmd.category))];
 			categories = ['All', ...uniqueCategories.sort()];
 		} catch (e) {
+			error = e instanceof Error ? e.message : 'Failed to fetch commands';
 			console.error('Error fetching commands:', e);
 		} finally {
 			isLoading = false;
@@ -76,21 +79,6 @@
 		filteredCommands = filtered;
 	}
 
-	function getCategoryColor(category: string): string {
-		const colors: Record<string, string> = {
-			Basic: 'bg-blue-500/20 text-blue-300 border-blue-500/30',
-			Random: 'bg-purple-500/20 text-purple-300 border-purple-500/30',
-			Entertainment: 'bg-pink-500/20 text-pink-300 border-pink-500/30',
-			Utility: 'bg-green-500/20 text-green-300 border-green-500/30',
-			Music: 'bg-orange-500/20 text-orange-300 border-orange-500/30',
-			AI: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30',
-			Streams: 'bg-red-500/20 text-red-300 border-red-500/30',
-			Permissions: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/30',
-			Anime: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30'
-		};
-		return colors[category] || 'bg-gray-500/20 text-gray-300 border-gray-500/30';
-	}
-
 	onMount(() => {
 		fetchCommands();
 	});
@@ -100,62 +88,91 @@
 	});
 </script>
 
-<div class="max-w-7xl mx-auto">
-	<h1 class="text-3xl font-bold text-white mb-6">Commands</h1>
+<div class="page-shell">
+	<header class="page-heading">
+		<div>
+			<p class="page-kicker">Reference / {commands.length} total</p>
+			<h1 class="page-title">Commands</h1>
+			<p class="page-intro">
+				Search RinBot’s command surface by name, purpose, usage, or category.
+			</p>
+		</div>
+	</header>
 
-	<div class="bg-white/5 backdrop-blur-sm rounded-lg shadow-lg border border-white/10 p-6 mb-6">
-		<div class="flex flex-col md:flex-row gap-4">
+	<div class="toolbar mb-4 !grid-cols-1 md:!grid-cols-[1fr_14rem]">
+		<div class="relative">
+			<svg
+				class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#8a857b]"
+				viewBox="0 0 24 24"
+				fill="none"
+				aria-hidden="true"
+				><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.5" /><path
+					d="m16 16 4 4"
+					stroke="currentColor"
+					stroke-width="1.5"
+				/></svg
+			>
 			<input
 				type="text"
 				bind:value={searchText}
-				placeholder="Search commands..."
-				class="flex-1 px-4 py-2 bg-black/40 border border-white/20 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-white placeholder-gray-500"
+				placeholder="Search name, description, or usage"
+				class="!pl-10"
 			/>
-			<select
-				bind:value={selectedCategory}
-				class="px-4 py-2 bg-black/40 border border-white/20 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-white"
-			>
-				{#each categories as category}
-					<option value={category}>{category}</option>
-				{/each}
-			</select>
 		</div>
-		<div class="mt-4 text-sm text-gray-400">
-			Showing {filteredCommands.length} of {commands.length} commands
-		</div>
+		<select bind:value={selectedCategory} aria-label="Filter by category">
+			{#each categories as category (category)}
+				<option value={category}>{category}</option>
+			{/each}
+		</select>
 	</div>
+	<p class="meta-line mb-8">Showing {filteredCommands.length} of {commands.length} commands</p>
+
+	{#if error}<div class="error-banner">
+			<strong>Commands unavailable.</strong><span>{error}</span>
+		</div>{/if}
 
 	{#if isLoading}
-		<div class="text-center text-gray-400 py-12">Loading commands...</div>
+		<div class="grid gap-px overflow-hidden border border-[#d8d2c5] bg-[#d8d2c5] lg:grid-cols-2">
+			{#each [0, 1, 2, 3, 4, 5] as index (index)}<div class="bg-[#f7f4ed] p-6">
+					<div class="skeleton h-5 w-32"></div>
+					<div class="skeleton mt-5 h-3 w-full"></div>
+					<div class="skeleton mt-2 h-3 w-2/3"></div>
+				</div>{/each}
+		</div>
 	{:else if filteredCommands.length === 0}
-		<div class="text-center text-gray-500 py-12">No commands found</div>
+		<div class="empty-state">
+			<h2>No matching commands</h2>
+			<p>Try a broader search or choose a different category.</p>
+		</div>
 	{:else}
-		<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-			{#each filteredCommands as command (command.name)}
-				<div
-					class="bg-white/5 backdrop-blur-sm border border-white/10 rounded-lg p-5 hover:bg-white/10 transition-all hover:border-white/20"
+		<div
+			class="stagger-in grid gap-px overflow-hidden border border-[#d8d2c5] bg-[#d8d2c5] lg:grid-cols-2"
+		>
+			{#each filteredCommands as command, index (command.name)}
+				<article
+					style="--index: {index}"
+					class="group bg-[#f7f4ed]/95 p-5 transition-colors duration-300 hover:bg-white sm:p-7"
 				>
-					<div class="flex items-start justify-between mb-3">
-						<div class="flex-1">
-							<h3 class="text-xl font-semibold text-white mb-1">/{command.name}</h3>
-							<code
-								class="text-xs font-mono text-gray-400 bg-black/40 px-2 py-1 rounded border border-white/10"
-							>
-								{command.usage}
-							</code>
+					<div class="mb-5 flex items-start justify-between gap-4">
+						<div>
+							<p class="font-mono text-[0.62rem] tracking-[0.13em] text-[#c64f2c] uppercase">
+								{command.category}
+							</p>
+							<h2 class="mt-2 text-xl font-semibold tracking-[-0.03em]">/{command.name}</h2>
 						</div>
-						<span
-							class="px-3 py-1 text-xs font-medium rounded-full border {getCategoryColor(
-								command.category
-							)}"
+						<span class="mt-1 font-mono text-[0.62rem] text-[#9b968c]"
+							>{String(index + 1).padStart(2, '0')}</span
 						>
-							{command.category}
-						</span>
 					</div>
-					<div class="text-gray-300 text-sm leading-relaxed prose prose-invert prose-sm max-w-none">
+					<code
+						class="inline-block max-w-full overflow-x-auto rounded-[0.25rem] bg-[#ebe7de] px-2.5 py-1.5 font-mono text-xs text-[#656158]"
+						>{command.usage}</code
+					>
+					<div class="prose mt-5 max-w-none text-sm leading-relaxed text-[#656158]">
+						<!-- eslint-disable-next-line svelte/no-at-html-tags -- content is sanitized with DOMPurify -->
 						{@html renderMarkdown(command.description)}
 					</div>
-				</div>
+				</article>
 			{/each}
 		</div>
 	{/if}
@@ -163,15 +180,15 @@
 
 <style>
 	:global(.prose) {
-		color: rgb(209 213 219);
+		color: #656158;
 	}
 	:global(.prose strong) {
-		color: rgb(243 244 246);
+		color: #24231f;
 		font-weight: 600;
 	}
 	:global(.prose code) {
-		color: rgb(147 197 253);
-		background-color: rgba(0, 0, 0, 0.4);
+		color: #99391f;
+		background-color: #ebe7de;
 		padding: 0.125rem 0.375rem;
 		border-radius: 0.25rem;
 		font-size: 0.875em;

@@ -1,0 +1,74 @@
+# Development stack — `just up-dev`.
+#
+# This is the parity path, not the daily loop: `just dev` runs bacon and Vite on
+# the host, which is faster and needs none of the ownership plumbing below.
+#
+# DEV_UID/DEV_GID default to 1000 but the justfile exports the real host values,
+# so anything the containers write into the bind mount stays owned by you.
+services:
+  rin:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+      args:
+        DEV_UID: ${DEV_UID:-1000}
+        DEV_GID: ${DEV_GID:-1000}
+    working_dir: /app
+    command: bacon --headless run
+    ports:
+      - "${BOT_PORT:-15250}:8080"
+    volumes:
+      - .:/app
+      # Container-generated and never read from the host. A separate target
+      # directory also keeps this build from fighting the host's cargo lock.
+      - cargo-cache:/usr/local/cargo/registry
+      - target-cache:/app/target
+    environment:
+      # config.toml carries the live tokens and is bind-mounted with the repo,
+      # so nothing secret is duplicated into this file.
+      - RUST_LOG=${RUST_LOG:-info}
+      # Named volumes arrive root-owned; the entrypoint chowns these before
+      # dropping to DEV_UID, or the first build fails writing /app/target.
+      - DEV_CHOWN_PATHS=/app/target /usr/local/cargo/registry /usr/local/cargo/git
+
+  ui:
+    build:
+      context: .
+      dockerfile: Dockerfile.ui-dev
+      args:
+        DEV_UID: ${DEV_UID:-1000}
+        DEV_GID: ${DEV_GID:-1000}
+    working_dir: /app/ui
+    # svelte-kit sync is explicit rather than left to bun's `prepare` hook:
+    # .svelte-kit is its own volume, and once node_modules is cached bun skips
+    # install (and therefore prepare), leaving the volume empty.
+    command: sh -c "bun install --frozen-lockfile && bunx svelte-kit sync && bun run dev --host 0.0.0.0"
+    ports:
+      - "${UI_PORT:-5173}:5173"
+    volumes:
+      - ./ui:/app/ui
+      # Shadow everything the container generates so it never lands in the host
+      # tree. node_modules/.vite rides inside the node_modules volume on
+      # purpose — the dep-optimizer cache must invalidate with the lockfile.
+      - ui-node-modules:/app/ui/node_modules
+      - ui-svelte-kit:/app/ui/.svelte-kit
+      - ui-bun-cache:/tmp/bun-cache
+    environment:
+      # A host UID with no /etc/passwd entry has no home directory, and tools
+      # that write dotfiles fail confusingly without this.
+      - HOME=/tmp
+      - BUN_INSTALL_CACHE_DIR=/tmp/bun-cache
+      - DEV_CHOWN_PATHS=/app/ui/node_modules /app/ui/.svelte-kit /tmp/bun-cache
+      # inotify does not reliably cross a bind mount; on a native Linux mount
+      # this can be left unset to save the polling CPU.
+      - VITE_USE_POLLING=${VITE_USE_POLLING:-true}
+    depends_on:
+      - rin
+
+
+volumes:
+  cargo-cache:
+  target-cache:
+  ui-node-modules:
+  ui-svelte-kit:
+  ui-bun-cache:

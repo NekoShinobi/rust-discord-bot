@@ -172,3 +172,24 @@ pub fn update_entry(
     tx.commit().map_err(|e| DbError::Insert(e.to_string()))?;
     Ok(())
 }
+
+/// Opens a throwaway database as the global one, for tests. Every test in the
+/// binary shares it, so tests must use keys that do not collide.
+#[cfg(test)]
+pub fn init_test_db() -> &'static Database {
+    crate::KV_DATABASE.get_or_init(|| {
+        let path = std::env::temp_dir().join(format!(
+            "rust-discord-bot-test-{}-{}.redb",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ));
+        let db = Database::create(path).expect("create test database");
+        let tx = db.begin_write().expect("begin write");
+        tx.open_table(crate::ai::recent::RECENT_MESSAGES).unwrap();
+        tx.open_table(crate::ai::recent::CONTEXT_RESETS).unwrap();
+        tx.open_table(crate::ai::memory::MEMORIES).unwrap();
+        tx.open_table(crate::ai::persona::AI_SETTINGS).unwrap();
+        tx.commit().expect("commit");
+        db
+    })
+}

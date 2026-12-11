@@ -2,6 +2,8 @@ use actix_web::{HttpResponse, Responder, get};
 use redb::ReadableDatabase;
 use std::io::{BufRead, BufReader};
 
+use crate::json_logger::JsonLogEntry;
+
 #[get("/api/stats")]
 pub async fn stats() -> impl Responder {
     // Count tags
@@ -83,9 +85,13 @@ pub async fn logs() -> impl Responder {
     match std::fs::File::open("bot.log") {
         Ok(file) => {
             let reader = BufReader::new(file);
-            let lines: Vec<String> = reader
+            let lines: Vec<JsonLogEntry> = reader
                 .lines()
                 .filter_map(|line| line.ok())
+                .map(|line| {
+                    serde_json::from_str::<JsonLogEntry>(&line)
+                        .unwrap_or_else(|_| JsonLogEntry::from_legacy_line(line))
+                })
                 .collect::<Vec<_>>()
                 .into_iter()
                 .rev()

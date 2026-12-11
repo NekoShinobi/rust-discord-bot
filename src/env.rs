@@ -36,23 +36,28 @@ pub static KICK_CLIENT_SECRET: LazyLock<String> =
 pub static TMDB_API_KEY: LazyLock<String> =
     LazyLock::new(|| std::env::var("TMDB_API_KEY").unwrap());
 
-pub static QDRANT_URL: LazyLock<String> =
-    LazyLock::new(|| std::env::var("QDRANT_URL").unwrap());
+fn env_parse<T: std::str::FromStr>(key: &str, default: T) -> T {
+    std::env::var(key)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default)
+}
 
-pub static EMBEDDING_MODEL: LazyLock<String> =
-    LazyLock::new(|| std::env::var("EMBEDDING_MODEL").unwrap_or_else(|_| "nomic-embed-text".to_string()));
+/// How many of the channel's most recent messages go into the chat prompt.
+pub static CHAT_CONTEXT_MESSAGES: LazyLock<usize> =
+    LazyLock::new(|| env_parse("CHAT_CONTEXT_MESSAGES", 20));
 
-pub static EMBEDDING_DIM: LazyLock<u64> =
-    LazyLock::new(|| std::env::var("EMBEDDING_DIM").ok().and_then(|v| v.parse().ok()).unwrap_or(768));
+/// Main chat model. Was hardcoded in localai.rs.
+pub static CHAT_MODEL: LazyLock<String> =
+    LazyLock::new(|| std::env::var("CHAT_MODEL").unwrap_or_else(|_| "gemma4:26b".to_string()));
 
-pub static QUERY_EXPAND_MODEL: LazyLock<String> =
-    LazyLock::new(|| std::env::var("QUERY_EXPAND_MODEL").unwrap_or_else(|_| "gemma4:e2b".to_string()));
+pub static CHAT_NUM_CTX: LazyLock<u64> = LazyLock::new(|| env_parse("CHAT_NUM_CTX", 8192));
 
-pub static OUTLINE_URL: LazyLock<String> =
-    LazyLock::new(|| std::env::var("OUTLINE_URL").unwrap_or_default());
+pub static OLLAMA_TIMEOUT_SECS: LazyLock<u64> =
+    LazyLock::new(|| env_parse("OLLAMA_TIMEOUT_SECS", 180));
 
-pub static OUTLINE_API_KEY: LazyLock<String> =
-    LazyLock::new(|| std::env::var("OUTLINE_API_KEY").unwrap_or_default());
-
-pub static OUTLINE_COLLECTION_ID: LazyLock<String> =
-    LazyLock::new(|| std::env::var("OUTLINE_COLLECTION_ID").unwrap_or_default());
+/// Loudness music playback is normalized to, in LUFS (EBU R128). -16 sits a
+/// little under YouTube/Spotify's -14 so music doesn't drown out voices.
+/// Clamped to -30..=-5 where it's used.
+pub static MUSIC_TARGET_LUFS: LazyLock<f64> =
+    LazyLock::new(|| env_parse("MUSIC_TARGET_LUFS", -16.0));

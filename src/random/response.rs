@@ -9,6 +9,15 @@ pub async fn handle_message_response(
     new_message: &serenity::Message,
     config: &Config,
 ) -> Result<(), Error> {
+    if !new_message.author.bot && new_message.content.chars().count() > 1000 {
+        new_message
+            .reply(
+                ctx,
+                "i ain't reading all that\ni'm happy for you tho\nor sorry that happened",
+            )
+            .await?;
+    }
+
     for response in config.response.values() {
         if let Some(authors) = &response.author
             && !authors.is_empty()
