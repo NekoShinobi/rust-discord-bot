@@ -27,6 +27,8 @@ services:
       # config.toml carries the live tokens and is bind-mounted with the repo,
       # so nothing secret is duplicated into this file.
       - RUST_LOG=${RUST_LOG:-info}
+      # config.toml, storage.db and logs/ live in ./config, as in production.
+      - CONFIG_DIR=/app/config
       # Named volumes arrive root-owned; the entrypoint chowns these before
       # dropping to DEV_UID, or the first build fails writing /app/target.
       - DEV_CHOWN_PATHS=/app/target /usr/local/cargo/registry /usr/local/cargo/git

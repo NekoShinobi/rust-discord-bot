@@ -20,6 +20,11 @@ image := env_var_or_default("IMAGE", "rust-discord-bot:local")
 export DEV_UID := env_var_or_default("DEV_UID", `id -u`)
 export DEV_GID := env_var_or_default("DEV_GID", `id -g`)
 
+# Where the bot keeps config.toml, storage.db and its logs: ./config, the folder
+# compose.yml mounts at /config. Run the binary directly to use the working
+# directory instead.
+export CONFIG_DIR := env_var_or_default("CONFIG_DIR", "config")
+
 # Supply-chain cooldown: never adopt a release younger than this. Most malicious
 # package releases are found and yanked within a few days, so waiting costs
 # nothing and skips the window where you would be the one to find it.

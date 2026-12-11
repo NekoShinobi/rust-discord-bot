@@ -7,7 +7,9 @@ mod env;
 mod fixembed;
 mod json_logger;
 mod language;
+mod log_files;
 mod music;
+mod paths;
 mod permissions;
 mod random;
 mod streams;
@@ -390,7 +392,7 @@ async fn discordbot(subsys: &mut tokio_graceful_shutdown::SubsystemHandle) -> Re
     log::info!("Initializing clients and databases...");
 
     KV_DATABASE.get_or_init(|| {
-        let mut db = redb::Database::create("storage.db").unwrap();
+        let mut db = redb::Database::create(paths::in_config_dir(paths::DATABASE_FILE)).unwrap();
 
         // Make sure tables exist
         {
@@ -794,11 +796,16 @@ async fn main() -> Result<()> {
         .install_default()
         .expect("Failed to install rustls crypto provider");
 
-    let log_file = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open("bot.log")
-        .unwrap();
+    paths::check_for_stranded_files()?;
+
+    // Before logs had their own folder, bot.log sat in the working directory.
+    let legacy_log = std::env::current_dir().ok().map(|dir| dir.join("bot.log"));
+    let log_file = log_files::RotatingLog::open(
+        paths::log_dir(),
+        log_files::Retention::from_env(),
+        legacy_log.as_deref(),
+    )
+    .map_err(|error| miette::miette!("Failed to open the log folder: {error}"))?;
     json_logger::init(LevelFilter::Debug, log_file)
         .map_err(|error| miette::miette!("Failed to initialize JSON logger: {error}"))?;
 

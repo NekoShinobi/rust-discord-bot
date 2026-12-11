@@ -1,9 +1,10 @@
 use chrono::{SecondsFormat, Utc};
 use log::{LevelFilter, Log, Metadata, Record, SetLoggerError};
 use serde::{Deserialize, Serialize};
-use std::fs::File;
 use std::io::{self, Write};
 use std::sync::Mutex;
+
+use crate::log_files::RotatingLog;
 
 const SCHEMA_VERSION: u8 = 1;
 
@@ -78,7 +79,7 @@ fn normalize_message(message: String) -> (LogMessageType, String) {
 
 struct JsonLogger {
     level: LevelFilter,
-    file: Mutex<File>,
+    file: Mutex<RotatingLog>,
 }
 
 impl JsonLogger {
@@ -106,8 +107,7 @@ impl Log for JsonLogger {
         };
 
         let _ = writeln!(io::stderr().lock(), "{line}");
-        let _ = writeln!(file, "{line}");
-        let _ = file.flush();
+        let _ = file.write_line(&line);
     }
 
     fn flush(&self) {
@@ -117,7 +117,7 @@ impl Log for JsonLogger {
     }
 }
 
-pub fn init(level: LevelFilter, file: File) -> Result<(), SetLoggerError> {
+pub fn init(level: LevelFilter, file: RotatingLog) -> Result<(), SetLoggerError> {
     log::set_max_level(level);
     log::set_boxed_logger(Box::new(JsonLogger {
         level,

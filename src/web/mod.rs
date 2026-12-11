@@ -12,12 +12,15 @@ async fn spa_fallback() -> ActixResult<NamedFile> {
 pub async fn start_web_server(subsys: &mut tokio_graceful_shutdown::SubsystemHandle) -> Result<()> {
     log::info!("Starting web server...");
 
-    let server = HttpServer::new(|| {
+    let log_dir = web::Data::new(services::logs::LogDir(crate::paths::log_dir()));
+    let server = HttpServer::new(move || {
         App::new()
+            .app_data(log_dir.clone())
             // General endpoints
             .service(services::general::stats)
             .service(services::general::health)
-            .service(services::general::logs)
+            .service(services::logs::get_log_files)
+            .service(services::logs::get_logs)
             .service(services::general::commands)
             .service(services::general::emojis)
             .service(services::general::history)

@@ -391,10 +391,10 @@ pub struct AnimeIds {
 async fn fetch_and_cache_anime_list() -> Result<HashMap<u32, AnimeIds>, Box<dyn std::error::Error>>
 {
     let url = "https://raw.githubusercontent.com/Fribb/anime-lists/refs/heads/master/anime-list-full.json";
-    let local_path = "anime-list-full.json";
+    let local_path = crate::paths::in_config_dir("anime-list-full.json");
     let update_interval = Duration::from_secs(60 * 60 * 24); // 24 hours
 
-    let needs_update = match fs::metadata(local_path) {
+    let needs_update = match fs::metadata(&local_path) {
         Ok(meta) => match meta.modified() {
             Ok(modified) => {
                 SystemTime::now()
@@ -411,11 +411,11 @@ async fn fetch_and_cache_anime_list() -> Result<HashMap<u32, AnimeIds>, Box<dyn 
         log::info!("Fetching updated anime list from GitHub...");
         let resp = reqwest::get(url).await?;
         let remote_bytes = resp.bytes().await?;
-        fs::write(local_path, &remote_bytes)?;
+        fs::write(&local_path, &remote_bytes)?;
         log::info!("Anime list updated successfully");
     }
 
-    let data = fs::read(local_path)?;
+    let data = fs::read(&local_path)?;
     // Parse entries one at a time rather than as a single `Vec<AnimeIds>`: this upstream
     // dataset isn't ours to control, and one record with an unexpected shape shouldn't
     // take down id resolution for the entire library.

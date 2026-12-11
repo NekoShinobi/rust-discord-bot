@@ -1,8 +1,5 @@
 use actix_web::{HttpResponse, Responder, get};
 use redb::ReadableDatabase;
-use std::io::{BufRead, BufReader};
-
-use crate::json_logger::JsonLogEntry;
 
 #[get("/api/stats")]
 pub async fn stats() -> impl Responder {
@@ -78,38 +75,6 @@ pub async fn health() -> impl Responder {
     HttpResponse::Ok().json(serde_json::json!({
         "status": "ok"
     }))
-}
-
-#[get("/api/logs")]
-pub async fn logs() -> impl Responder {
-    match std::fs::File::open("bot.log") {
-        Ok(file) => {
-            let reader = BufReader::new(file);
-            let lines: Vec<JsonLogEntry> = reader
-                .lines()
-                .filter_map(|line| line.ok())
-                .map(|line| {
-                    serde_json::from_str::<JsonLogEntry>(&line)
-                        .unwrap_or_else(|_| JsonLogEntry::from_legacy_line(line))
-                })
-                .collect::<Vec<_>>()
-                .into_iter()
-                .rev()
-                .take(1000)
-                .collect::<Vec<_>>()
-                .into_iter()
-                .rev()
-                .collect();
-
-            HttpResponse::Ok().json(serde_json::json!({
-                "logs": lines,
-                "count": lines.len()
-            }))
-        }
-        Err(e) => HttpResponse::InternalServerError().json(serde_json::json!({
-            "error": format!("Failed to read log file: {}", e)
-        })),
-    }
 }
 
 #[get("/api/history")]

@@ -41,7 +41,8 @@ pub struct Config {
 }
 
 pub fn load_config() -> Result<Config, Error> {
-    let config_content = fs::read_to_string("config.toml")?;
+    let config_content =
+        fs::read_to_string(crate::paths::in_config_dir(crate::paths::CONFIG_FILE))?;
     let config: Config = toml::from_str(&config_content)?;
     Ok(config)
 }

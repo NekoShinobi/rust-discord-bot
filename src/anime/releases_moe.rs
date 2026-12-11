@@ -110,7 +110,6 @@ pub fn entry_url(al_id: u32) -> String {
     format!("https://releases.moe/{}", al_id)
 }
 
-const LOCAL_CACHE_PATH: &str = "seadex-entries.json";
 const REFRESH_INTERVAL: Duration = Duration::from_secs(60 * 60 * 24);
 const PAGE_SIZE: u32 = 500;
 const REQUEST_SPACING: Duration = Duration::from_secs(1);
@@ -145,8 +144,12 @@ async fn fetch_all_entries() -> Result<Vec<Entry>, Error> {
     Ok(entries)
 }
 
+fn disk_cache_path() -> std::path::PathBuf {
+    crate::paths::in_config_dir("seadex-entries.json")
+}
+
 fn is_disk_cache_fresh() -> bool {
-    fs::metadata(LOCAL_CACHE_PATH)
+    fs::metadata(disk_cache_path())
         .and_then(|meta| meta.modified())
         .map(|modified| {
             SystemTime::now()
@@ -158,7 +161,7 @@ fn is_disk_cache_fresh() -> bool {
 }
 
 fn load_from_disk() -> Option<Vec<Entry>> {
-    let data = fs::read(LOCAL_CACHE_PATH).ok()?;
+    let data = fs::read(disk_cache_path()).ok()?;
     serde_json::from_slice(&data).ok()
 }
 
@@ -221,7 +224,7 @@ pub async fn ensure_fresh() -> Result<(), Error> {
         let entries = fetch_all_entries().await?;
         log::info!("Fetched {} releases.moe entries", entries.len());
         if let Ok(bytes) = serde_json::to_vec(&entries) {
-            let _ = fs::write(LOCAL_CACHE_PATH, bytes);
+            let _ = fs::write(disk_cache_path(), bytes);
         }
         store(entries);
         Ok(())

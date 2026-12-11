@@ -3,8 +3,9 @@ services:
   rin:
     build: .
     volumes:
-      - ./storage.db:/app/storage.db
-      - ./config.toml:/app/config.toml
+      # The bot's state: config.toml (copy config.example.toml to start),
+      # storage.db, logs/ and the anime-list caches.
+      - ./config:/config
     restart: unless-stopped
     ports:
       - 8080:8080
@@ -26,3 +27,7 @@ services:
       # Optional chat settings.
       # - CHAT_MODEL=gemma4:26b
       # - CHAT_CONTEXT_MESSAGES=20
+      # Logs rotate daily. Past days are kept this long and up to this size
+      # (0 turns a limit off).
+      # - LOG_RETENTION_DAYS=14
+      # - LOG_RETENTION_MB=500

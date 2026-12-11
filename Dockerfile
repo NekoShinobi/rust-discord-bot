@@ -29,6 +29,11 @@ RUN --mount=type=cache,target=$SCCACHE_DIR,sharing=locked \
 FROM ubuntu:26.04
 WORKDIR /app
 
+# config.toml, storage.db, logs/ and the anime-list caches live here, so one
+# mount holds all of the bot's state. /app keeps only the binary and the web UI.
+ENV CONFIG_DIR=/config
+RUN mkdir -p /config
+
 RUN DEBIAN_FRONTEND=noninteractive apt update && apt upgrade -y && apt install -y ca-certificates curl python3 ffmpeg && apt clean && rm -rf /var/lib/apt/lists/*
 RUN curl -L https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o /usr/bin/yt-dlp && chmod a+rx /usr/bin/yt-dlp
 

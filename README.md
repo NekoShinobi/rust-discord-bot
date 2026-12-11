@@ -26,7 +26,13 @@ patch updates remain grouped separately, and lockfile maintenance runs weekly.
 
 This bot isn't really meant to be ran by anyone else. It's simply a for-fun bot for myself and my friends.
 
-View docker-compose.example.yml for variables that are needed for this project.
+View compose.example.yml for the variables this project needs. The container keeps its state in /config:
+config.toml (start from config.example.toml), storage.db, logs/ and the anime-list caches. Locally,
+the justfile uses ./config.
+
+Logs rotate at midnight UTC into one file per day (`logs/bot-YYYY-MM-DD.log`), which the Logs page can
+browse. Past days are kept for `LOG_RETENTION_DAYS` (default 14) and up to `LOG_RETENTION_MB` in total
+(default 500); 0 turns a limit off.
 
 The underlying filesystem is setup in a certain way for STATIC to work correctly with other docker containers.
 
@@ -82,7 +88,7 @@ Feature set is mostly what I find useful with a few for fun commands here and th
 - Supports death reversals, automatic extra-life saves, and `/aydy me` player stats
 
 ### Response System
-- Configurable trigger-based bot reactions via TOML config file (/app/config.toml)
+- Configurable trigger-based bot reactions via TOML config file (/config/config.toml)
 - Supports custom automated responses to specific messages or patterns
 
 ### Stream Following

@@ -1,9 +1,9 @@
 # Bacon drives the backend development loop (`just dev-api`).
 # https://dystroy.org/bacon/
 #
-# The bot writes storage.db and bot.log into the directory it runs from.
-# Both are covered by .gitignore, which bacon honours, so the bot cannot restart
-# itself in a loop by writing its own state.
+# The bot writes its state (storage.db, logs/, caches) into ./config, which the
+# justfile sets as CONFIG_DIR. That folder is covered by .gitignore, which bacon
+# honours, so the bot cannot restart itself in a loop by writing its own state.
 
 default_job = "run"
 

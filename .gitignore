@@ -20,8 +20,14 @@ target/
 storage.db
 compose.yml
 config.toml
-# The bot's own log, which records Discord messages and user details
+# The bot's state folder (config, database, logs, caches)
+/config/
+# The bot's own logs, which record Discord messages and user details
 bot.log
+/logs/
+# Downloaded anime-list caches
+anime-list-full.json
+seadex-entries.json
 
 # Qdrant vector DB data — contains real Discord message content
 qdrant_storage/

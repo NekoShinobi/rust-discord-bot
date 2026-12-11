@@ -43,6 +43,13 @@ fn env_parse<T: std::str::FromStr>(key: &str, default: T) -> T {
         .unwrap_or(default)
 }
 
+/// Archived days of logs to keep. 0 keeps them however old they are.
+pub static LOG_RETENTION_DAYS: LazyLock<u64> =
+    LazyLock::new(|| env_parse("LOG_RETENTION_DAYS", 14));
+
+/// Most space archived logs may take together, in MB. 0 means no limit.
+pub static LOG_RETENTION_MB: LazyLock<u64> = LazyLock::new(|| env_parse("LOG_RETENTION_MB", 500));
+
 /// How many of the channel's most recent messages go into the chat prompt.
 pub static CHAT_CONTEXT_MESSAGES: LazyLock<usize> =
     LazyLock::new(|| env_parse("CHAT_CONTEXT_MESSAGES", 20));
