@@ -8,7 +8,7 @@ RUN --mount=type=cache,target=$SCCACHE_DIR,sharing=locked \
 # Bun is the package manager. A build proxies nothing, so unlike the dev server
 # it does not need to run under Node — see Dockerfile.ui-dev for why that
 # distinction matters.
-FROM oven/bun:1.3.14-alpine AS frontend-builder
+FROM oven/bun:1.4.5-alpine AS frontend-builder
 WORKDIR /app/ui
 COPY ui/package.json ui/bun.lock* ./
 RUN bun install --frozen-lockfile
