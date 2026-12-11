@@ -49,12 +49,59 @@ pub async fn avatar(
 
 /// Display help information about commands.
 #[poise::command(slash_command, prefix_command, category = "Basic")]
-pub async fn help(ctx: Context<'_>, command: Option<String>) -> Result<(), Error> {
-    let configuration = poise::builtins::HelpConfiguration {
-        // [configure aspects about the help message here]
-        ..Default::default()
+pub async fn help(
+    ctx: Context<'_>,
+    #[description = "A command to explain"] command: Option<String>,
+) -> Result<(), Error> {
+    let commands = &ctx.framework().options().commands;
+    let text = match command.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+        Some(name) => {
+            let name = name.trim_start_matches('/');
+            match commands
+                .iter()
+                .find(|c| !c.hide_in_help && c.name.eq_ignore_ascii_case(name))
+            {
+                Some(cmd) => {
+                    let mut text = format!("**/{}**", cmd.name);
+                    if let Some(description) = &cmd.description {
+                        text.push_str(&format!("\n{description}"));
+                    }
+                    if let Some(help_text) = &cmd.help_text {
+                        text.push_str(&format!("\n\n{help_text}"));
+                    }
+                    if !cmd.subcommands.is_empty() {
+                        let subs: Vec<String> = cmd
+                            .subcommands
+                            .iter()
+                            .map(|s| format!("`{}`", s.name))
+                            .collect();
+                        text.push_str(&format!("\nSubcommands: {}", subs.join(", ")));
+                    }
+                    text
+                }
+                None => format!("No command called `{name}`."),
+            }
+        }
+        None => {
+            let mut by_category: std::collections::BTreeMap<String, Vec<String>> =
+                std::collections::BTreeMap::new();
+            for cmd in commands.iter().filter(|c| !c.hide_in_help) {
+                let category = cmd.category.as_deref().unwrap_or("Other").to_string();
+                by_category
+                    .entry(category)
+                    .or_default()
+                    .push(format!("`{}`", cmd.name));
+            }
+            let mut text = String::from("**Commands**\n");
+            for (category, names) in by_category {
+                text.push_str(&format!("**{category}:** {}\n", names.join(", ")));
+            }
+            text.push_str("\nUse `/help <command>` for details.");
+            text
+        }
     };
-    poise::builtins::help(ctx, command.as_deref(), configuration).await?;
+    ctx.send(poise::CreateReply::default().content(text).ephemeral(true))
+        .await?;
     Ok(())
 }
 

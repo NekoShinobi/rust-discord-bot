@@ -102,11 +102,11 @@ fn split_string_chunks(long_string: &str, chunk_size: usize) -> Vec<String> {
 
 // Event Handler
 async fn event_handler(
-    ctx: &serenity::Context,
+    framework: poise::FrameworkContext<'_, Data, Error>,
     event: &serenity::FullEvent,
-    _framework: poise::FrameworkContext<'_, Data, Error>,
-    data: &Data,
 ) -> Result<(), Error> {
+    let ctx = framework.serenity_context;
+    let data = framework.user_data;
     match event {
         serenity::FullEvent::Ready { data_about_bot, .. } => {
             START_TIME.get_or_init(Instant::now);
@@ -554,9 +554,7 @@ async fn discordbot(subsys: &mut tokio_graceful_shutdown::SubsystemHandle) -> Re
                     }
                 })
             },
-            event_handler: |ctx, event, framework, data| {
-                Box::pin(event_handler(ctx, event, framework, data))
-            },
+            event_handler: |framework, event| Box::pin(event_handler(framework, event)),
             post_command: |ctx| {
                 Box::pin(async move {
                     // Log command execution to history
@@ -655,7 +653,7 @@ async fn discordbot(subsys: &mut tokio_graceful_shutdown::SubsystemHandle) -> Re
                         let full_command_path = if let Some(parent) = parent_name {
                             format!("{} {}", parent, cmd.name)
                         } else {
-                            cmd.name.clone()
+                            cmd.name.to_string()
                         };
 
                         let usage = if !cmd.parameters.is_empty() {
@@ -720,7 +718,7 @@ async fn discordbot(subsys: &mut tokio_graceful_shutdown::SubsystemHandle) -> Re
                             let parent = if let Some(p) = parent_name {
                                 format!("{} {}", p, cmd.name)
                             } else {
-                                cmd.name.clone()
+                                cmd.name.to_string()
                             };
                             results.extend(extract_commands(subcmd, Some(&parent)));
                         }

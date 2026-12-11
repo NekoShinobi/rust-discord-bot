@@ -352,7 +352,7 @@ async fn update_papers_message(http: &serenity::Http, state: &PapersState) -> Re
 // Helper to delete caller message for prefix commands
 async fn delete_caller_message(ctx: &Context<'_>) -> Result<(), Error> {
     if let poise::Context::Prefix(pctx) = ctx {
-        let _ = pctx.msg.delete(&pctx.serenity_context.http).await;
+        let _ = pctx.msg.delete(&pctx.serenity_context().http).await;
     }
     Ok(())
 }
@@ -711,7 +711,7 @@ async fn editbutton(
 
             if let Some(response) = app_ctx
                 .interaction
-                .quick_modal(app_ctx.serenity_context, modal)
+                .quick_modal(app_ctx.serenity_context(), modal)
                 .await?
             {
                 let inputs = &response.inputs;
@@ -742,12 +742,12 @@ async fn editbutton(
                 }
 
                 save_papers_state(&state)?;
-                update_papers_message(app_ctx.serenity_context.http.as_ref(), &state).await?;
+                update_papers_message(app_ctx.serenity_context().http.as_ref(), &state).await?;
 
                 response
                     .interaction
                     .create_response(
-                        app_ctx.serenity_context,
+                        app_ctx.serenity_context(),
                         serenity::CreateInteractionResponse::Message(
                             serenity::CreateInteractionResponseMessage::new()
                                 .embed(
@@ -902,7 +902,7 @@ async fn author(ctx: Context<'_>) -> Result<(), Error> {
 
             if let Some(response) = app_ctx
                 .interaction
-                .quick_modal(app_ctx.serenity_context, modal)
+                .quick_modal(app_ctx.serenity_context(), modal)
                 .await?
             {
                 let inputs = &response.inputs;
@@ -919,7 +919,7 @@ async fn author(ctx: Context<'_>) -> Result<(), Error> {
                 state.embed_config.author_url = new_author_url.clone();
 
                 save_papers_state(&state)?;
-                update_papers_message(app_ctx.serenity_context.http.as_ref(), &state).await?;
+                update_papers_message(app_ctx.serenity_context().http.as_ref(), &state).await?;
 
                 let description = match new_author_name {
                     Some(name) => format!("Author updated to: {}", name),
@@ -929,7 +929,7 @@ async fn author(ctx: Context<'_>) -> Result<(), Error> {
                 response
                     .interaction
                     .create_response(
-                        app_ctx.serenity_context,
+                        app_ctx.serenity_context(),
                         serenity::CreateInteractionResponse::Message(
                             serenity::CreateInteractionResponseMessage::new()
                                 .embed(
@@ -1029,7 +1029,7 @@ async fn body(ctx: Context<'_>) -> Result<(), Error> {
 
             if let Some(response) = app_ctx
                 .interaction
-                .quick_modal(app_ctx.serenity_context, modal)
+                .quick_modal(app_ctx.serenity_context(), modal)
                 .await?
             {
                 let inputs = &response.inputs;
@@ -1063,12 +1063,12 @@ async fn body(ctx: Context<'_>) -> Result<(), Error> {
                 state.embed_config.footer_text = new_footer;
 
                 save_papers_state(&state)?;
-                update_papers_message(app_ctx.serenity_context.http.as_ref(), &state).await?;
+                update_papers_message(app_ctx.serenity_context().http.as_ref(), &state).await?;
 
                 response
                     .interaction
                     .create_response(
-                        app_ctx.serenity_context,
+                        app_ctx.serenity_context(),
                         serenity::CreateInteractionResponse::Message(
                             serenity::CreateInteractionResponseMessage::new()
                                 .embed(
@@ -1162,7 +1162,7 @@ async fn images(ctx: Context<'_>) -> Result<(), Error> {
 
             if let Some(response) = app_ctx
                 .interaction
-                .quick_modal(app_ctx.serenity_context, modal)
+                .quick_modal(app_ctx.serenity_context(), modal)
                 .await?
             {
                 let inputs = &response.inputs;
@@ -1189,12 +1189,12 @@ async fn images(ctx: Context<'_>) -> Result<(), Error> {
                 state.embed_config.footer_icon_url = new_footer_icon;
 
                 save_papers_state(&state)?;
-                update_papers_message(app_ctx.serenity_context.http.as_ref(), &state).await?;
+                update_papers_message(app_ctx.serenity_context().http.as_ref(), &state).await?;
 
                 response
                     .interaction
                     .create_response(
-                        app_ctx.serenity_context,
+                        app_ctx.serenity_context(),
                         serenity::CreateInteractionResponse::Message(
                             serenity::CreateInteractionResponseMessage::new()
                                 .embed(

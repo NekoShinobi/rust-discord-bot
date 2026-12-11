@@ -639,8 +639,9 @@ pub async fn stop(ctx: Context<'_>) -> Result<(), Error> {
 #[poise::command(prefix_command, slash_command, category = "Music")]
 pub async fn remove(
     ctx: Context<'_>,
-    #[description = "Upcoming queue position, starting at 1"] position: usize,
+    #[description = "Upcoming queue position, starting at 1"] position: u32,
 ) -> Result<(), Error> {
+    let position = position as usize;
     ctx.defer().await?;
     let Some(guild_id) = require_guild(&ctx).await? else {
         return Ok(());

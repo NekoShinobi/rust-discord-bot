@@ -1,5 +1,7 @@
-import tailwindcss from '@tailwindcss/vite';
+import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
+import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 
 // Polling is required where inotify does not cross the mount (the `just up-dev`
@@ -8,7 +10,21 @@ import { defineConfig } from 'vite';
 const usePolling = process.env.VITE_USE_POLLING === 'true';
 
 export default defineConfig({
-	plugins: [tailwindcss(), sveltekit()],
+	plugins: [
+		tailwindcss(),
+		sveltekit({
+			preprocess: vitePreprocess(),
+			// A single-page app: the Rust server serves build/ and falls back to
+			// index.html for every route it does not have a file for.
+			adapter: adapter({
+				pages: 'build',
+				assets: 'build',
+				fallback: 'index.html',
+				precompress: false,
+				strict: true
+			})
+		})
+	],
 	server: {
 		watch: {
 			usePolling,

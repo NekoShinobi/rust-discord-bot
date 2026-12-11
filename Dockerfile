@@ -8,7 +8,7 @@ RUN --mount=type=cache,target=$SCCACHE_DIR,sharing=locked \
 # Bun is the package manager. A build proxies nothing, so unlike the dev server
 # it does not need to run under Node — see Dockerfile.ui-dev for why that
 # distinction matters.
-FROM oven/bun:1.3.14-alpine AS frontend-builder
+FROM oven/bun:1.4.5-alpine AS frontend-builder
 WORKDIR /app/ui
 COPY ui/package.json ui/bun.lock* ./
 RUN bun install --frozen-lockfile
@@ -29,7 +29,7 @@ RUN --mount=type=cache,target=$SCCACHE_DIR,sharing=locked \
 FROM ubuntu:26.04
 WORKDIR /app
 
-RUN DEBIAN_FRONTEND=noninteractive apt update && apt upgrade -y && apt install -y curl python3 ffmpeg && apt clean && rm -rf /var/lib/apt/lists/*
+RUN DEBIAN_FRONTEND=noninteractive apt update && apt upgrade -y && apt install -y ca-certificates curl python3 ffmpeg && apt clean && rm -rf /var/lib/apt/lists/*
 RUN curl -L https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o /usr/bin/yt-dlp && chmod a+rx /usr/bin/yt-dlp
 
 COPY --from=builder /app/target/release/rust-discord-bot rust-discord-bot

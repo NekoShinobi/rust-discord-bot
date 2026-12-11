@@ -1,7 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended", ":maintainLockFilesWeekly"],
-  "dependencyDashboard": true,
+  "dependencyDashboard": { "enabled": true },
   "minimumReleaseAge": "3 days",
   "internalChecksFilter": "strict",
   "packageRules": [
@@ -16,6 +16,18 @@
       "matchManagers": ["cargo"],
       "matchUpdateTypes": ["minor", "patch"],
       "labels": ["rust", "dependencies"]
+    },
+    {
+      "description": "songbird 0.6 takes a reqwest 0.12 Client for its inputs, so reqwest moves with songbird.",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["reqwest"],
+      "allowedVersions": "<0.13"
+    },
+    {
+      "description": "Our symphonia entry only turns on codecs for songbird's copy (0.5), so it moves with songbird.",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["symphonia"],
+      "allowedVersions": "<0.6"
     }
   ]
 }
