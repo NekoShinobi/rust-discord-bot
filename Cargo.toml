@@ -13,7 +13,7 @@ fastrand = "2.5.0"
 log = { version = "0.4.33", features = ["std"] }
 miette = "7.6.0"
 poise = "0.7.1"
-redb = "4.1.0"
+redb = "5.0.0"
 regex = "1.13.1"
 # Held at 0.12: songbird's inputs take a reqwest 0.12 Client (see renovate.json).
 reqwest = { version = "0.12.28", features = ["json", "rustls-tls"], default-features = false }
